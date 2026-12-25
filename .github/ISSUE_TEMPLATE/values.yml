@@ -1,0 +1,22 @@
+name: Values on my hardware
+description: Tell whether the values are right on your PC
+labels: [hardware]
+body:
+  - type: input
+    id: hardware
+    attributes:
+      label: Processor, graphics card, mainboard
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Which values are right, wrong or missing?
+      description: With the values of another program next to it, if possible.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnosis
+    attributes:
+      label: Diagnosis file
+      description: Settings → About → Save. Please read it first, then drop it here.

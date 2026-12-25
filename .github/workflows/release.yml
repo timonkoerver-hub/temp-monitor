@@ -1,0 +1,99 @@
+# Tests every change and builds the setup. A tag such as v0.9.0 also creates a draft of the
+# release, which a person checks and publishes.
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the format and the code
+        run: |
+          rustup show
+          cargo fmt --all --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked --workspace
+
+  setup:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check the version
+        if: github.ref_type == 'tag'
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME, but Cargo.toml has $version" }
+
+      - name: Build the programs
+        run: |
+          cargo build --locked --release -p temp-monitor -p temp-monitor-stress
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python packaging/notices.py target/release/THIRD-PARTY-NOTICES.txt
+
+      - name: Build the setup
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" packaging\setup.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = Get-Item target\release\TempMonitor-Setup-*.exe
+          $hash = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLower()
+          "$hash  $($setup.Name)" | Set-Content "$setup.sha256"
+
+      # This computer has no sensors and no driver, like the PC of a new user.
+      - name: Install, start and remove
+        run: ./packaging/test-setup.ps1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: setup
+          path: target/release/TempMonitor-Setup-*
+          if-no-files-found: error
+
+  # The only job that may write, and it runs no code of the project.
+  release:
+    if: github.ref_type == 'tag'
+    needs: [test, setup]
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: setup
+          path: setup
+
+      - name: Prove the origin
+        if: "!github.event.repository.private"
+        uses: actions/attest@v4
+        with:
+          subject-path: setup/*.exe
+
+      - name: Draft of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create $env:GITHUB_REF_NAME --draft --prerelease --title "Temp Monitor $env:GITHUB_REF_NAME" --notes-file packaging/release-notes.md (Get-Item setup/*)

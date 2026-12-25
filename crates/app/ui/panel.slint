@@ -1,0 +1,710 @@
+import { Theme, Words, Live, Reading, Curve, Row, RowKind, Side, Drive, Panel, Actions, Drag, CoreView, Stress } from "model.slint";
+import { Symbols, Symbol, Pressable, IconButton, Track, Plot, Amount } from "parts.slint";
+import { StressBody } from "stress.slint";
+
+// Columns with fixed positions instead of a layout: a changed number then never causes a
+// new layout calculation.
+component ValueRow inherits Rectangle {
+    in property <Row> entry;
+    in property <bool> narrow;
+    property <Reading> reading: Live.readings[root.entry.reading];
+    property <length> gap: root.narrow ? 4px : 5px;
+    property <length> side: root.narrow ? 36px : 44px;
+    property <length> high-x: root.width - root.side;
+    property <length> low-x: root.high-x - root.gap - root.side;
+    property <length> now-x: root.low-x - root.gap - 74px;
+    property <bool> spread: root.reading.missing || root.entry.kind == RowKind.wide;
+    height: root.entry.scaled ? 23px : 20px;
+
+    Text {
+        x: 0px;
+        y: 0px;
+        width: root.now-x - root.gap;
+        height: 18px;
+        text: root.reading.label;
+        color: root.reading.alarm ? Theme.warn : Theme.text2;
+        font-size: 13px;
+        font-weight: root.reading.alarm ? 700 : 400;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    Text {
+        x: root.now-x;
+        y: 0px;
+        width: root.spread ? root.width - root.now-x : 74px;
+        height: 18px;
+        text: root.reading.unit == "" ? root.reading.number : root.reading.number + " " + root.reading.unit;
+        color: root.reading.alarm ? Theme.warn : root.reading.missing ? Theme.text3 : Theme.text;
+        // Digits of the Chinese font are wider than the column.
+        font-family: root.reading.words ? Words.font : "Segoe UI";
+        font-size: root.narrow ? 13px : 14px;
+        font-weight: root.reading.alarm ? 700 : 400;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    if !root.spread: Text {
+        x: root.low-x;
+        y: 0px;
+        width: root.side;
+        height: 18px;
+        text: root.reading.low;
+        color: Theme.text3;
+        font-family: "Segoe UI";
+        font-size: root.narrow ? 11px : 12px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    if !root.spread: Text {
+        x: root.high-x;
+        y: 0px;
+        width: root.side;
+        height: 18px;
+        text: root.reading.high;
+        color: Theme.text3;
+        font-family: "Segoe UI";
+        font-size: root.narrow ? 11px : 12px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    if root.entry.scaled: Track {
+        x: 0px;
+        y: 17px;
+        width: root.now-x - root.gap;
+        height: 5px;
+        mark: 3px;
+        reading: root.reading;
+    }
+}
+
+component HeaderRow inherits Rectangle {
+    in property <Row> entry;
+    in property <bool> narrow;
+    property <length> gap: root.narrow ? 4px : 5px;
+    property <length> side: root.narrow ? 36px : 44px;
+    height: 20px;
+    Text {
+        x: 0px;
+        height: 18px;
+        y: 0px;
+        text: root.entry.label;
+        color: Theme.text3;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+    for title[index] in [Words.now, Words.min, Words.max]: Text {
+        y: 0px;
+        x: root.width - (3 - index) * root.side - (2 - index) * root.gap - (index == 0 ? 74px - root.side : 0px);
+        width: index == 0 ? 74px : root.side;
+        height: 18px;
+        text: title;
+        color: Theme.text3;
+        font-size: 12px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+component CoreRow inherits Rectangle {
+    in property <Row> entry;
+    in property <bool> narrow;
+    in property <CoreView> view;
+    property <length> gap: root.narrow ? 4px : 5px;
+    property <[length]> widths: root.narrow ? [68px, 56px, 40px] : [76px, 58px, 46px];
+    property <[int]> indexes: [root.entry.reading, root.entry.reading-b, root.entry.reading-c];
+    property <[string]> titles: [root.entry.second, root.entry.third, root.entry.fourth];
+    property <bool> header: root.entry.kind == RowKind.core-columns;
+    property <[length]> positions: [
+        root.width - root.widths[0] - root.widths[1] - root.widths[2] - 2 * root.gap,
+        root.width - root.widths[1] - root.widths[2] - root.gap,
+        root.width - root.widths[2],
+    ];
+    height: 19px;
+    Text {
+        x: 0px;
+        y: 0px;
+        height: 18px;
+        text: root.entry.label;
+        color: root.header ? Theme.text3 : Theme.text2;
+        font-size: root.header ? 12px : 13px;
+        vertical-alignment: center;
+    }
+    for column in 3: Text {
+        property <Reading> reading: Live.readings[root.indexes[column]];
+        property <string> number: root.view == CoreView.low ? self.reading.low
+            : root.view == CoreView.high ? self.reading.high : self.reading.number;
+        // Uses the room of an empty column at its left.
+        property <length> extra: column > 0 && root.indexes[column - 1] < 0 ? root.widths[column - 1] + root.gap : 0px;
+        x: root.positions[column] - self.extra;
+        y: 0px;
+        width: root.widths[column] + self.extra;
+        height: 18px;
+        text: root.header ? root.titles[column]
+            : root.indexes[column] < 0 ? ""
+            : self.reading.missing || self.number == "" ? "–" : self.number + " " + self.reading.unit;
+        color: root.header || self.reading.missing ? Theme.text3 : Theme.text;
+        font-size: root.header ? 12px : root.narrow ? 13px : 14px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+component CoreTitle inherits Rectangle {
+    in property <string> label;
+    in-out property <CoreView> view;
+    height: 30px;
+    Text {
+        x: 0px;
+        y: 8px;
+        height: 22px;
+        text: root.label;
+        color: Theme.text;
+        font-size: 13px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+    HorizontalLayout {
+        x: root.width - self.preferred-width;
+        y: 9px;
+        width: self.preferred-width;
+        height: 20px;
+        spacing: 2px;
+        for option in [
+            { label: Words.now, view: CoreView.now },
+            { label: Words.min, view: CoreView.low },
+            { label: Words.max, view: CoreView.high },
+        ]: Pressable {
+            resting: root.view == option.view ? Theme.raised : transparent;
+            width: option-text.preferred-width + 14px;
+            option-text := Text {
+                text: option.label;
+                color: root.view == option.view ? Theme.text : Theme.text3;
+                font-size: 12px;
+            }
+            clicked => { root.view = option.view; }
+        }
+    }
+}
+
+component RowView inherits Rectangle {
+    in property <Row> entry;
+    in property <bool> narrow;
+    in-out property <CoreView> view;
+    height: root.entry.kind == RowKind.value || root.entry.kind == RowKind.wide ? (root.entry.scaled ? 23px : 20px)
+        : root.entry.kind == RowKind.columns ? 20px
+        : root.entry.kind == RowKind.title || root.entry.kind == RowKind.core-title ? 30px
+        : 19px;
+    if root.entry.kind == RowKind.value || root.entry.kind == RowKind.wide: ValueRow {
+        width: root.width;
+        entry: root.entry;
+        narrow: root.narrow;
+    }
+    if root.entry.kind == RowKind.columns: HeaderRow {
+        width: root.width;
+        entry: root.entry;
+        narrow: root.narrow;
+    }
+    if root.entry.kind == RowKind.title: Text {
+        x: 0px;
+        y: 8px;
+        height: 22px;
+        text: root.entry.label;
+        color: Theme.text;
+        font-size: 13px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+    if root.entry.kind == RowKind.core-title: CoreTitle {
+        width: root.width;
+        label: root.entry.label;
+        view <=> root.view;
+    }
+    if root.entry.kind == RowKind.core-columns || root.entry.kind == RowKind.core: CoreRow {
+        width: root.width;
+        entry: root.entry;
+        narrow: root.narrow;
+        view: root.view;
+    }
+}
+
+// Main value. On a warning it stands inverted on the warning colour.
+component MainValue inherits Rectangle {
+    in property <Reading> reading;
+    in property <bool> estimated;
+    in property <length> size: 56px;
+    in property <length> unit-size: 22px;
+    in property <length> missing-size: 18px;
+    in property <length> line: 58px;
+    property <bool> inverted: root.reading.alarm && !root.reading.missing;
+
+    height: root.line + (root.estimated && !root.reading.missing ? 18px : 0px);
+    width: root.reading.missing ? missing.preferred-width
+        : amount.x + amount.preferred-width + (root.inverted ? 6px : 0px);
+
+    if root.inverted: Rectangle {
+        height: root.line;
+        y: 0px;
+        border-radius: 6px;
+        background: Theme.warn;
+    }
+    missing := Text {
+        visible: root.reading.missing;
+        x: 0px;
+        y: root.line - self.preferred-height - 6px;
+        text: Words.not-available;
+        color: Theme.text3;
+        font-size: root.missing-size;
+    }
+    amount := Amount {
+        visible: !root.reading.missing;
+        x: root.inverted ? 6px : root.estimated ? 20px : 0px;
+        // The line height of the design is smaller than that of the font.
+        y: (root.line - root.size * 1.33) / 2 - root.size * 0.03;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        number: root.reading.number;
+        unit: root.reading.unit;
+        size: root.size;
+        unit-size: root.unit-size;
+        gap: 3px;
+        spacing-correction: root.size > 40px ? -0.5px : 0px;
+        color: root.inverted ? Theme.on-warn : Theme.text;
+        unit-color: root.inverted ? Theme.on-warn : Theme.text2;
+    }
+    if root.estimated && !root.reading.missing: Text {
+        x: 0px;
+        y: 24px;
+        text: "≈";
+        color: Theme.text2;
+        font-size: root.unit-size;
+    }
+    if root.estimated && !root.reading.missing: Text {
+        x: 0px;
+        y: root.line;
+        height: 18px;
+        text: Words.estimated;
+        color: Theme.text2;
+        font-size: 13px;
+    }
+}
+
+component SideValue inherits VerticalLayout {
+    in property <Side> side;
+    property <Reading> reading: Live.readings[root.side.reading];
+    HorizontalLayout {
+        alignment: end;
+        height: 26px;
+        Amount {
+            number: root.reading.missing ? "–" : root.reading.number;
+            unit: root.reading.missing ? "" : root.reading.unit;
+            size: 22px;
+            unit-size: 13px;
+            color: root.reading.alarm ? Theme.warn : Theme.text;
+            weight: root.reading.alarm ? 700 : 400;
+        }
+    }
+    Text {
+        text: root.side.label;
+        color: Theme.text3;
+        font-size: 12px;
+        horizontal-alignment: right;
+    }
+}
+
+component Remark inherits Rectangle {
+    in property <Reading> reading;
+    height: 20px;
+    if root.reading.alarm: Symbol {
+        x: 0px;
+        y: 3px;
+        commands: Symbols.warning;
+        ink: Theme.warn;
+    }
+    Text {
+        x: root.reading.alarm ? 22px : 0px;
+        y: 3px;
+        width: root.width - self.x;
+        height: 17px;
+        text: root.reading.remark;
+        color: root.reading.alarm ? Theme.warn : Theme.text2;
+        font-size: 13px;
+        font-weight: root.reading.alarm ? 700 : 400;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+}
+
+component DriveView inherits VerticalLayout {
+    in property <Drive> drive;
+    property <Reading> reading: Live.readings[root.drive.reading];
+    Rectangle {
+        height: 32px;
+        temperature := MainValue {
+            x: parent.width - self.width;
+            reading: root.reading;
+            size: 32px;
+            unit-size: 16px;
+            missing-size: 13px;
+            line: 32px;
+        }
+        name := Text {
+            x: 0px;
+            y: 9px;
+            width: min(self.preferred-width, parent.width - temperature.width - 10px);
+            text: root.drive.name;
+            color: Theme.text2;
+            font-size: 13px;
+            overflow: elide;
+        }
+        for curve in root.drive.curves: Plot {
+            property <length> room: temperature.x - name.width - 23px;
+            visible: self.room >= 40px;
+            width: min(120px, self.room);
+            x: temperature.x - 13px - self.width;
+            y: 3px;
+            height: 22px;
+            curve: curve;
+            note-size: 11px;
+        }
+    }
+    HorizontalLayout {
+        height: 24px;
+        padding-top: 1px;
+        alignment: space-between;
+        for side in root.drive.sides: HorizontalLayout {
+            property <Reading> value: Live.readings[side.reading];
+            spacing: 4px;
+            Text {
+                text: side.label;
+                color: Theme.text3;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            Text {
+                text: parent.value.missing ? "–" : parent.value.number + " " + parent.value.unit;
+                color: Theme.text;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+    }
+    Track {
+        height: 14px;
+        alarm-mark: 6px;
+        reading: root.reading;
+    }
+    if root.reading.alarm: Remark {
+        reading: root.reading;
+    }
+}
+
+component PanelBody inherits VerticalLayout {
+    in property <Panel> panel;
+    in property <bool> narrow;
+    property <Reading> main: Live.readings[root.panel.main];
+    property <CoreView> view: CoreView.now;
+    padding-left: 14px;
+    padding-right: 14px;
+
+    if root.panel.stress: StressBody { }
+    if root.panel.drives.length == 0 && !root.panel.stress: Rectangle {
+        height: value.height;
+        value := MainValue {
+            x: 0px;
+            y: 0px;
+            reading: root.main;
+            estimated: root.panel.estimated;
+        }
+        sides := HorizontalLayout {
+            x: parent.width - self.preferred-width;
+            y: parent.height - self.preferred-height - 5px;
+            width: self.preferred-width;
+            height: self.preferred-height;
+            spacing: root.narrow ? 10px : 14px;
+            for side in root.panel.sides: SideValue {
+                side: side;
+            }
+        }
+        for curve in root.panel.sparks: Plot {
+            width: max(40px, min(120px, parent.width - value.width - 14px));
+            x: parent.width - self.width - 3px;
+            y: 26px;
+            height: 22px;
+            curve: curve;
+            note-size: 11px;
+        }
+    }
+    if root.panel.scaled: Rectangle {
+        height: 41px;
+        Track {
+            y: 2px;
+            height: 14px;
+            alarm-mark: 6px;
+            reading: root.main;
+        }
+        Remark {
+            y: 16px;
+            reading: root.main;
+        }
+    }
+    for curve[index] in root.panel.curves: VerticalLayout {
+        padding-bottom: root.panel.plain-curves ? 4px : 6px;
+        if !root.panel.plain-curves: Rectangle {
+            height: 17px;
+            Text {
+                x: 0px;
+                y: 0px;
+                text: curve.label;
+                color: Theme.text3;
+                font-size: 12px;
+            }
+            Text {
+                x: parent.width - self.width;
+                y: 0px;
+                text: curve.note;
+                color: Theme.text3;
+                font-size: 12px;
+            }
+        }
+        Rectangle {
+            height: root.panel.plain-curves ? 28px : index == 0 ? 50px : 24px;
+            Plot {
+                x: 0px;
+                y: 1px;
+                width: parent.width - 3px;
+                height: parent.height - 2px;
+                curve: curve;
+            }
+        }
+    }
+    for drive[index] in root.panel.drives: VerticalLayout {
+        padding-top: index == 0 ? 0px : 8px;
+        DriveView {
+            drive: drive;
+        }
+    }
+    if root.panel.more != "": HorizontalLayout {
+        alignment: start;
+        height: 24px;
+        padding-top: 2px;
+        Pressable {
+            width: more-text.preferred-width + 30px;
+            Symbol {
+                x: 0px;
+                commands: root.panel.expanded ? Symbols.down : Symbols.right;
+            }
+            more-text := Text {
+                x: 20px;
+                text: root.panel.more;
+                color: Theme.text2;
+                font-size: 13px;
+            }
+            clicked => { Actions.toggle-expanded(root.panel.index); }
+        }
+    }
+    if root.panel.rows.length > 0: VerticalLayout {
+        padding-top: 2px;
+        for row in root.panel.rows: RowView {
+            entry: row;
+            narrow: root.narrow;
+            view <=> root.view;
+        }
+    }
+}
+
+export component PanelView inherits Rectangle {
+    in property <Panel> panel;
+    in property <int> column;
+    property <bool> alarm: Live.alarms[root.panel.index];
+    property <Reading> main: Live.readings[root.panel.main];
+    property <length> natural: 36px + (root.panel.open ? body.preferred-height + 8px : 0px);
+
+    preferred-height: root.panel.open && root.panel.height > 0 ? root.panel.height : root.natural;
+    min-height: self.preferred-height;
+    max-height: self.preferred-height;
+    min-width: 0px;
+    preferred-width: 0px;
+    horizontal-stretch: 1;
+    border-radius: 8px;
+    background: Theme.panel;
+    opacity: Drag.panel == root.panel.index ? 0.4 : 1;
+
+    property <int> dragged: Drag.panel;
+    changed dragged => {
+        if root.dragged >= 0 {
+            Drag.report-panel(root.panel.index, root.column, root.absolute-position.y, root.height);
+        }
+    }
+
+    head := Rectangle {
+        y: 0px;
+        height: 36px;
+        head-focus := FocusScope {
+            focus-on-click: false;
+            key-pressed(event) => {
+                if event.modifiers.alt && !Drag.locked {
+                    if event.text == Key.UpArrow { Actions.nudge(root.panel.index, 0, -1); return accept; }
+                    if event.text == Key.DownArrow { Actions.nudge(root.panel.index, 0, 1); return accept; }
+                    if event.text == Key.LeftArrow { Actions.nudge(root.panel.index, -1, 0); return accept; }
+                    if event.text == Key.RightArrow { Actions.nudge(root.panel.index, 1, 0); return accept; }
+                }
+                reject
+            }
+        }
+        if head-focus.has-focus: Rectangle {
+            border-width: 2px;
+            border-color: Theme.accent;
+            border-radius: 8px;
+        }
+        touch := TouchArea {
+            enabled: !Drag.locked;
+            mouse-cursor: Drag.panel == root.panel.index ? grabbing : default;
+            moved => {
+                if Drag.panel < 0 && (abs(self.mouse-x - self.pressed-x) > 5px || abs(self.mouse-y - self.pressed-y) > 5px) {
+                    Drag.begin(root.panel.index);
+                }
+                if Drag.panel >= 0 {
+                    Drag.move(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                }
+            }
+            pointer-event(event) => {
+                if Drag.panel >= 0 && (event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel) {
+                    Drag.end();
+                }
+            }
+        }
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 4px;
+            spacing: 8px;
+            Text {
+                text: root.panel.name;
+                color: Theme.text;
+                font-size: 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if root.panel.beta: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 18px;
+                    width: beta.preferred-width + 12px;
+                    border-radius: 4px;
+                    border-width: 1px;
+                    border-color: Theme.text3;
+                    beta := Text {
+                        text: "Beta";
+                        color: Theme.text2;
+                        font-size: 11px;
+                    }
+                }
+            }
+            Text {
+                text: root.panel.open && !root.alarm ? root.panel.subtitle : "";
+                color: Theme.text3;
+                font-size: 12px;
+                overflow: elide;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                vertical-alignment: center;
+            }
+            if root.alarm: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 22px;
+                    width: root.panel.open ? flag.preferred-width + 37px : 26px;
+                    border-radius: 4px;
+                    background: Theme.warn;
+                    Symbol {
+                        x: root.panel.open ? 8px : 5px;
+                        commands: Symbols.warning;
+                        ink: Theme.on-warn;
+                    }
+                    flag := Text {
+                        visible: root.panel.open;
+                        x: 29px;
+                        text: Words.warning;
+                        color: Theme.on-warn;
+                        font-size: 12px;
+                        font-weight: 600;
+                    }
+                }
+            }
+            if !root.panel.open: Text {
+                text: root.panel.stress ? Stress.state.status
+                    : root.main.missing ? Words.not-available
+                    : (root.panel.estimated ? "≈ " : "") + root.main.number + " " + root.main.unit;
+                color: root.panel.stress ? (Stress.state.bad ? Theme.warn : Theme.text2)
+                    : root.main.missing ? Theme.text3 : root.main.alarm ? Theme.warn : Theme.text;
+                font-size: root.main.missing || root.panel.stress ? 13px : 18px;
+                font-weight: root.main.alarm ? 700 : 400;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if !root.panel.open && root.panel.estimated && !root.main.missing: Text {
+                text: Words.estimated;
+                color: Theme.text2;
+                font-size: 12px;
+                overflow: elide;
+                vertical-alignment: center;
+            }
+            if !root.panel.open && root.main.has-scale && !root.main.missing && !root.main.alarm: VerticalLayout {
+                alignment: center;
+                Track {
+                    width: 40px;
+                    height: 8px;
+                    reading: root.main;
+                }
+            }
+            HorizontalLayout {
+                padding-top: 5px;
+                padding-bottom: 5px;
+                spacing: 2px;
+                IconButton {
+                    symbol: root.panel.open ? Symbols.down : Symbols.right;
+                    clicked => { Actions.toggle-open(root.panel.index); }
+                }
+                if root.panel.tab >= 0: IconButton {
+                    symbol: Symbols.settings;
+                    clicked => { Actions.open-settings(root.panel.tab); }
+                }
+                IconButton {
+                    symbol: Symbols.close;
+                    clicked => { Actions.hide-panel(root.panel.index); }
+                }
+            }
+        }
+    }
+
+    flick := Flickable {
+        visible: root.panel.open;
+        y: 36px;
+        height: max(0px, root.height - 44px);
+        width: root.width;
+        interactive: false;
+        content-width: self.width;
+        content-height: body.preferred-height;
+        body := PanelBody {
+            width: flick.width;
+            height: self.preferred-height;
+            panel: root.panel;
+            narrow: root.width <= 304px;
+        }
+    }
+
+    if root.panel.open: TouchArea {
+        x: root.width - 14px;
+        y: root.height - 14px;
+        width: 14px;
+        height: 14px;
+        mouse-cursor: nwse-resize;
+        moved => {
+            // Distance of the mouse from the corner stays the same, so that nothing jumps.
+            Actions.resize(root.panel.index, root.column,
+                self.absolute-position.x + self.mouse-x - root.absolute-position.x + self.width - self.pressed-x,
+                self.absolute-position.y + self.mouse-y - root.absolute-position.y + self.height - self.pressed-y);
+        }
+        double-clicked => { Actions.auto-height(root.panel.index); }
+        Rectangle { x: 5px; y: 9.5px; width: 6px; height: 1.5px; background: Theme.text3; }
+        Rectangle { x: 9.5px; y: 5px; width: 1.5px; height: 6px; background: Theme.text3; }
+    }
+}

@@ -1,0 +1,259 @@
+import { Appearance, Theme, Words, Live, Column, Setting, Chip, Actions, Drag, Stress } from "model.slint";
+import { Symbols, Symbol, Pressable, IconButton, TextButton } from "parts.slint";
+import { PanelView } from "panel.slint";
+import { SettingsSheet } from "settings.slint";
+import { Scroller } from "scroller.slint";
+
+export { Appearance, Theme, Words, Live, Actions, Drag, Stress }
+
+component ColumnView inherits Rectangle {
+    in property <Column> column;
+    in property <int> index;
+    // Without visible panels a column is only a narrow strip to drop panels into.
+    private property <bool> vacant: root.column.panels.length == 0;
+    min-width: root.vacant ? 12px : 0px;
+    preferred-width: root.vacant ? 12px : 0px;
+    horizontal-stretch: root.vacant ? 0 : root.column.weight;
+
+    property <int> dragged: Drag.panel;
+    changed dragged => {
+        if root.dragged >= 0 {
+            Drag.report-column(root.index, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+        }
+    }
+
+    scroller := Scroller {
+        width: root.width;
+        height: root.height;
+        content-height: list.preferred-height;
+        list := VerticalLayout {
+            y: 0px;
+            width: scroller.width;
+            height: self.preferred-height;
+            spacing: 8px;
+            for panel in root.column.panels: PanelView {
+                panel: panel;
+                column: root.index;
+            }
+        }
+    }
+}
+
+component ChipView inherits Pressable {
+    in property <Chip> chip;
+    enabled: root.chip.opens-settings;
+    resting: root.chip.warning ? Theme.warn : Theme.panel;
+    height: 22px;
+    width: chip-text.preferred-width + (root.chip.warning ? 37px : 16px);
+    if root.chip.warning: Symbol {
+        x: 8px;
+        commands: Symbols.warning;
+        ink: Theme.on-warn;
+    }
+    chip-text := Text {
+        x: root.chip.warning ? 29px : 8px;
+        text: root.chip.label;
+        color: root.chip.warning ? Theme.on-warn : Theme.text2;
+        font-size: 12px;
+        font-weight: root.chip.warning ? 700 : 400;
+    }
+    clicked => { Actions.open-settings(1); }
+}
+
+export component MainWindow inherits Window {
+    in property <image> symbol;
+    in property <bool> pinned;
+    in property <[Column]> columns;
+    in property <[Chip]> chips;
+    in property <bool> settings-open;
+    in property <[string]> tabs;
+    in property <int> tab;
+    in property <[Setting]> settings;
+    in property <bool> empty;
+
+    title: "Temp Monitor";
+    no-frame: true;
+    always-on-top: root.pinned;
+    resize-border-width: 5px;
+    background: Theme.window;
+    default-font-family: Words.font;
+    default-font-size: 13px;
+    min-width: 360px;
+    min-height: 320px;
+    preferred-width: 1000px;
+    preferred-height: 720px;
+    icon: root.symbol;
+
+    changed width => { Actions.width-changed(root.width); }
+
+    forward-focus: keys;
+    keys := FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if event.text == Key.Escape && root.settings-open {
+                Actions.close-settings();
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            WindowMoveArea {
+                height: 36px;
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 4px;
+                    spacing: 8px;
+                    Text {
+                        text: "Temp Monitor";
+                        color: Theme.text2;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        preferred-width: 0px;
+                        clip: true;
+                        HorizontalLayout {
+                            x: 0px;
+                            width: self.preferred-width;
+                            alignment: start;
+                            padding-top: 7px;
+                            padding-bottom: 7px;
+                            spacing: 8px;
+                            for chip in root.chips: ChipView {
+                                chip: chip;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-top: 5px;
+                        padding-bottom: 5px;
+                        spacing: 4px;
+                        IconButton {
+                            symbol: Symbols.pin;
+                            active: root.pinned;
+                            clicked => { Actions.toggle-pinned(); }
+                        }
+                        IconButton {
+                            symbol: Symbols.settings;
+                            clicked => {
+                                if root.settings-open {
+                                    Actions.close-settings();
+                                } else {
+                                    Actions.open-settings(0);
+                                }
+                            }
+                        }
+                        IconButton {
+                            symbol: Symbols.minimize;
+                            clicked => { Actions.minimize(); }
+                        }
+                        IconButton {
+                            symbol: Symbols.close;
+                            clicked => { Actions.close(); }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-bottom: 8px;
+                spacing: 8px;
+                if !root.empty: HorizontalLayout {
+                    spacing: 8px;
+                    for column[index] in root.columns: ColumnView {
+                        column: column;
+                        index: index;
+                    }
+                }
+                if root.empty: VerticalLayout {
+                    alignment: center;
+                    spacing: 10px;
+                    Text {
+                        text: Words.all-hidden;
+                        color: Theme.text2;
+                        horizontal-alignment: center;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        TextButton {
+                            text: Words.show-all;
+                            clicked => { Actions.show-all(); }
+                        }
+                    }
+                }
+            }
+        }
+
+        if root.settings-open: SettingsSheet {
+            width: min(380px, root.width);
+            x: root.width - self.width;
+            y: 36px;
+            height: root.height - 36px;
+            tabs: root.tabs;
+            tab: root.tab;
+            settings: root.settings;
+        }
+
+        if Drag.line-visible: Rectangle {
+            x: Drag.line-x;
+            y: Drag.line-y;
+            width: Drag.line-width;
+            height: Drag.line-height;
+            border-radius: 2px;
+            background: Theme.accent;
+        }
+        if Drag.panel >= 0: Rectangle {
+            x: Drag.x + 12px;
+            y: Drag.y + 8px;
+            width: ghost.preferred-width + 20px;
+            height: 27px;
+            border-radius: 6px;
+            background: Theme.raised;
+            ghost := Text {
+                text: Drag.name;
+                color: Theme.text;
+                font-weight: 600;
+            }
+        }
+    }
+}
+
+export component Tray inherits SystemTrayIcon {
+    in property <image> symbol;
+    in property <string> message;
+    in property <bool> shown;
+    in property <bool> pinned;
+    callback toggle();
+    callback toggle-pinned();
+    callback settings();
+    callback quit();
+    icon: root.symbol;
+    tooltip: root.message;
+    title: "Temp Monitor";
+    clicked => { root.toggle(); }
+    Menu {
+        MenuItem {
+            title: root.shown ? Words.hide : Words.show;
+            activated => { root.toggle(); }
+        }
+        MenuItem {
+            title: Words.always-on-top;
+            checkable: true;
+            checked: root.pinned;
+            activated => { root.toggle-pinned(); }
+        }
+        MenuItem {
+            title: Words.settings;
+            activated => { root.settings(); }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: Words.quit;
+            activated => { root.quit(); }
+        }
+    }
+}

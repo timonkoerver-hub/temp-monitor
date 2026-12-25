@@ -1,0 +1,276 @@
+// Data that Rust hands to the UI. The structure (panels, rows) changes only with the settings.
+// Measured values live in `Live` and are addressed by index, so that one changed value redraws
+// one place and not the whole panel.
+
+import { Palette } from "std-widgets.slint";
+
+export enum Appearance { dark, light, system }
+
+export global Theme {
+    in property <Appearance> appearance: Appearance.dark;
+    out property <bool> light: root.appearance == Appearance.light
+        || (root.appearance == Appearance.system && Palette.color-scheme == ColorScheme.light);
+
+    out property <color> window: root.light ? #e9e9e9 : #1b1b1b;
+    out property <color> panel: root.light ? #ffffff : #262626;
+    out property <color> raised: root.light ? #efefef : #323232;
+    out property <color> text: root.light ? #1a1a1a : #f3f3f3;
+    out property <color> text2: root.light ? #454545 : #bdbdbd;
+    out property <color> text3: root.light ? #636363 : #9d9d9d;
+    out property <color> base: root.light ? #dcdcdc : #474747;
+    out property <color> span: root.light ? #8f8f8f : #8a8a8a;
+    out property <color> limit: root.light ? #1a1a1a : #e0e0e0;
+    out property <color> accent: root.light ? #005fb8 : #60cdff;
+    out property <color> on-accent: root.light ? #ffffff : #10242e;
+    out property <color> warn: root.light ? #9a4a00 : #ffb454;
+    out property <color> on-warn: root.light ? #ffffff : #1b1b1b;
+}
+
+// Words that stand in the UI itself. Everything else arrives as finished text.
+export global Words {
+    in property <string> font: "Segoe UI";
+    in property <string> now;
+    in property <string> min;
+    in property <string> max;
+    in property <string> estimated;
+    in property <string> warning;
+    in property <string> no-data;
+    in property <string> not-available;
+    in property <string> settings;
+    in property <string> all-hidden;
+    in property <string> show-all;
+    in property <string> show;
+    in property <string> hide;
+    in property <string> quit;
+    in property <string> always-on-top;
+    in property <string> duration;
+    in property <string> running;
+}
+
+// One measured value, ready to display.
+export struct Reading {
+    label: string,
+    number: string,
+    // `number` holds words of the chosen language. The font for digits lacks most characters.
+    words: bool,
+    unit: string,
+    low: string,
+    high: string,
+    missing: bool,
+    alarm: bool,
+    // Positions on the scale from 0 to 1.
+    has-scale: bool,
+    start: float,
+    end: float,
+    position: float,
+    // Limits on the scale, negative if there is none.
+    limit-a: float,
+    limit-b: float,
+    // Sentence below the scale: distance to the threshold or warning.
+    remark: string,
+}
+
+// One history curve. Coordinates: x 0 to 59, y 0 (top) to 100.
+export struct Trace {
+    commands: string,
+    has-end: bool,
+    end-x: float,
+    end-y: float,
+    alarm: bool,
+    missing: bool,
+}
+
+export global Live {
+    in property <[Reading]> readings;
+    in property <[Trace]> traces;
+    // One entry per monitor.
+    in property <[bool]> alarms;
+}
+
+export struct Curve {
+    trace: int,
+    label: string,
+    note: string,
+    // Threshold in the coordinates of the trace, negative if there is none.
+    threshold: float,
+    estimated: bool,
+}
+
+export enum RowKind { value, wide, columns, title, core-title, core-columns, core }
+
+export struct Row {
+    kind: RowKind,
+    label: string,
+    second: string,
+    third: string,
+    fourth: string,
+    // Negative: this place stays empty.
+    reading: int,
+    reading-b: int,
+    reading-c: int,
+    scaled: bool,
+}
+
+export struct Side {
+    label: string,
+    reading: int,
+}
+
+export struct Drive {
+    name: string,
+    reading: int,
+    curves: [Curve],
+    sides: [Side],
+}
+
+export struct Panel {
+    // Index into `Live.alarms` and id for all actions.
+    index: int,
+    name: string,
+    subtitle: string,
+    // The values were never compared on such hardware.
+    beta: bool,
+    // Tab of the settings sheet, negative if there is none.
+    tab: int,
+    open: bool,
+    // 0 = as high as the content.
+    height: length,
+    main: int,
+    scaled: bool,
+    estimated: bool,
+    // Shows the stress test instead of values.
+    stress: bool,
+    sides: [Side],
+    // Small curves next to the main value.
+    sparks: [Curve],
+    curves: [Curve],
+    // Without caption, for panels with little space.
+    plain-curves: bool,
+    drives: [Drive],
+    // Label of the button that opens the list. Empty: list is always visible.
+    more: string,
+    expanded: bool,
+    rows: [Row],
+}
+
+export struct Column {
+    panels: [Panel],
+    weight: float,
+}
+
+export enum SettingKind { heading, text, switch, checks, number, button, choice }
+
+export struct Setting {
+    kind: SettingKind,
+    key: string,
+    label: string,
+    hint: string,
+    on: bool,
+    enabled: bool,
+    value: string,
+    unit: string,
+    // Second check box in the same line.
+    second-key: string,
+    second-label: string,
+    second-on: bool,
+    options: [string],
+    selected: int,
+}
+
+export struct Chip {
+    label: string,
+    warning: bool,
+    opens-settings: bool,
+}
+
+export struct StressPart {
+    name: string,
+    on: bool,
+    enabled: bool,
+    state: string,
+    bad: bool,
+}
+
+// One line of the table with the results.
+export struct StressFact {
+    label: string,
+    first: string,
+    second: string,
+    third: string,
+}
+
+export struct StressState {
+    // Indexes into the drives and durations.
+    drive: int,
+    duration: int,
+    running: bool,
+    // Remaining time.
+    time: string,
+    progress: float,
+    // One sentence, also for the closed panel.
+    status: string,
+    ended: bool,
+    bad: bool,
+    note: string,
+    can-start: bool,
+    // Label of the only button.
+    action: string,
+}
+
+export global Stress {
+    in property <StressState> state;
+    in property <[StressPart]> parts;
+    in property <[StressFact]> facts;
+    in property <[string]> drives;
+    in property <[string]> durations;
+    callback toggle(part: int);
+    callback choose-drive(index: int);
+    callback choose-duration(index: int);
+    // Start, confirm or stop, depending on the state.
+    callback press();
+}
+
+export enum CoreView { now, low, high }
+
+export global Actions {
+    callback toggle-open(panel: int);
+    callback toggle-expanded(panel: int);
+    callback hide-panel(panel: int);
+    callback show-all();
+    callback open-settings(tab: int);
+    callback close-settings();
+    callback toggle-pinned();
+    callback minimize();
+    callback close();
+
+    callback set-switch(key: string, on: bool);
+    callback set-number(key: string, value: string);
+    callback set-choice(key: string, index: int);
+    callback press(key: string);
+
+    // Keyboard alternative to dragging: columns and places to move.
+    callback nudge(panel: int, columns: int, places: int);
+    callback resize(panel: int, column: int, width: length, height: length);
+    callback auto-height(panel: int);
+    callback width-changed(width: length);
+}
+
+// Moving a panel. Rust decides about the target, the elements only report where they are.
+export global Drag {
+    in-out property <int> panel: -1;
+    in property <string> name;
+    in-out property <length> x;
+    in-out property <length> y;
+    in property <bool> line-visible;
+    in property <length> line-x;
+    in property <length> line-y;
+    in property <length> line-width;
+    in property <length> line-height;
+    in property <bool> locked;
+
+    callback report-column(column: int, x: length, y: length, width: length, height: length);
+    callback report-panel(panel: int, column: int, y: length, height: length);
+    callback begin(panel: int);
+    callback move(x: length, y: length);
+    callback end();
+}

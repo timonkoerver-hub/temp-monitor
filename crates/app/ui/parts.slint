@@ -1,0 +1,311 @@
+import { Theme, Words, Live, Reading, Curve, Trace } from "model.slint";
+
+export global Symbols {
+    out property <string> pin: "M 6 2 L 10 2 M 7 2 L 7 7 L 4.5 9.5 L 11.5 9.5 L 9 7 L 9 2 M 8 9.5 L 8 14";
+    out property <string> settings: "M 2 5 L 9 5 M 13 5 L 14 5 M 2 11 L 3 11 M 7 11 L 14 11 M 11 3 L 11 7 M 5 9 L 5 13";
+    out property <string> minimize: "M 3 8 L 13 8";
+    out property <string> close: "M 4 4 L 12 12 M 12 4 L 4 12";
+    out property <string> down: "M 4 6 L 8 10 L 12 6";
+    out property <string> right: "M 6 4 L 10 8 L 6 12";
+    out property <string> warning: "M 8 2.2 L 14.6 13.5 L 1.4 13.5 Z M 8 6.5 L 8 9.5 M 8 11.5 L 8 11.8";
+}
+
+export component Symbol inherits Rectangle {
+    in property <string> commands;
+    in property <color> ink: Theme.text2;
+    width: 16px;
+    height: 16px;
+    Path {
+        width: 16px;
+        height: 16px;
+        viewbox-width: 16;
+        viewbox-height: 16;
+        commands: root.commands;
+        fill: transparent;
+        stroke: root.ink;
+        stroke-width: 1.4px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+}
+
+// Clickable area with hover, keyboard focus and Enter or Space.
+export component Pressable inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <color> resting: transparent;
+    out property <bool> hovered: touch.has-hover;
+    callback clicked();
+
+    border-radius: 4px;
+    background: root.enabled && touch.has-hover ? Theme.raised : root.resting;
+    border-width: focus.has-focus ? 2px : 0px;
+    border-color: Theme.accent;
+
+    focus := FocusScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == Key.Space {
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+    @children
+}
+
+export component IconButton inherits Pressable {
+    in property <string> symbol;
+    in property <bool> active;
+    width: 26px;
+    height: 26px;
+    Symbol {
+        x: 5px;
+        y: 5px;
+        commands: root.symbol;
+        ink: root.active ? Theme.accent : root.hovered ? Theme.text : Theme.text2;
+    }
+}
+
+export component TextButton inherits Pressable {
+    in property <string> text;
+    resting: Theme.raised;
+    height: 28px;
+    width: label.preferred-width + 24px;
+    label := Text {
+        text: root.text;
+        color: root.enabled ? Theme.text : Theme.text3;
+    }
+}
+
+export component Check inherits Pressable {
+    in property <string> label;
+    in property <bool> on;
+    height: 26px;
+    opacity: root.enabled ? 1 : 0.5;
+    Rectangle {
+        x: 0px;
+        width: 16px;
+        height: 16px;
+        border-radius: 3px;
+        border-width: root.on ? 0px : 1px;
+        border-color: Theme.text3;
+        background: root.on ? Theme.accent : transparent;
+        if root.on: Symbol {
+            commands: "M 4 8.5 L 7 11 L 12 5";
+            ink: Theme.on-accent;
+        }
+    }
+    Text {
+        x: 24px;
+        width: parent.width - 26px;
+        text: root.label;
+        color: Theme.text;
+        overflow: elide;
+    }
+}
+
+component Option inherits Pressable {
+    in property <string> label;
+    in property <bool> selected;
+    height: 26px;
+    width: option-text.preferred-width + 18px;
+    resting: root.selected ? Theme.raised : transparent;
+    option-text := Text {
+        text: root.label;
+        color: root.selected ? Theme.text : Theme.text2;
+    }
+}
+
+// One of a few options in one line, only as wide as needed.
+export component Choice inherits HorizontalLayout {
+    in property <[string]> options;
+    in property <int> selected;
+    callback chosen(index: int);
+    alignment: start;
+    Rectangle {
+        border-radius: 6px;
+        background: Theme.window;
+        HorizontalLayout {
+            padding: 2px;
+            spacing: 2px;
+            for option[index] in root.options: Option {
+                label: option;
+                selected: root.selected == index;
+                clicked => { root.chosen(index); }
+            }
+        }
+    }
+}
+
+// One of many options. Takes the whole width and as many lines as needed.
+export component WideChoice inherits Rectangle {
+    in property <[string]> options;
+    in property <int> selected;
+    callback chosen(index: int);
+    border-radius: 6px;
+    background: Theme.window;
+    FlexboxLayout {
+        padding: 2px;
+        spacing: 2px;
+        for option[index] in root.options: Option {
+            label: option;
+            selected: root.selected == index;
+            clicked => { root.chosen(index); }
+        }
+    }
+}
+
+// Scale, range since start, now and limit. The one sign that all panels share.
+export component Track inherits Rectangle {
+    in property <Reading> reading;
+    in property <length> mark: 4px;
+    in property <length> alarm-mark: self.mark;
+
+    if !root.reading.missing: Rectangle {
+        y: root.height / 2 - 1px;
+        height: 2px;
+        background: Theme.base;
+    }
+    if root.reading.missing: Path {
+        y: root.height / 2 - 1px;
+        width: root.width;
+        height: 2px;
+        viewbox-width: 100;
+        viewbox-height: 2;
+        fit: fill;
+        commands: "M 0 1 L 100 1";
+        stroke: Theme.base;
+        stroke-width: 2px;
+        stroke-dash-array: [2px, 3px];
+    }
+    if !root.reading.missing: Rectangle {
+        x: root.width * root.reading.start;
+        width: root.width * (root.reading.end - root.reading.start);
+        y: root.height / 2 - 2px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.span;
+    }
+    if root.reading.limit-a >= 0: Rectangle {
+        x: root.width * root.reading.limit-a - 1px;
+        width: 2px;
+        background: root.reading.alarm ? Theme.warn : Theme.limit;
+    }
+    if root.reading.limit-b >= 0: Rectangle {
+        x: root.width * root.reading.limit-b - 1px;
+        width: 2px;
+        background: root.reading.alarm ? Theme.warn : Theme.limit;
+    }
+    if !root.reading.missing: Rectangle {
+        width: root.reading.alarm ? root.alarm-mark : root.mark;
+        x: root.width * root.reading.position - self.width / 2;
+        border-radius: 1px;
+        background: root.reading.alarm ? Theme.warn : Theme.accent;
+    }
+}
+
+component HistoryLine inherits Path {
+    in property <Trace> trace;
+    viewbox-width: 59;
+    viewbox-height: 100;
+    fit: fill;
+    commands: root.trace.commands;
+    fill: transparent;
+    stroke: root.trace.alarm ? Theme.warn : Theme.accent;
+    stroke-width: root.trace.alarm ? 2.5px : 1.5px;
+    stroke-line-join: round;
+}
+
+export component Plot inherits Rectangle {
+    in property <Curve> curve;
+    in property <length> note-size: 12px;
+    property <Trace> trace: Live.traces[root.curve.trace];
+
+    if root.curve.threshold >= 0: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 59;
+        viewbox-height: 100;
+        fit: fill;
+        commands: "M 0 \{root.curve.threshold} L 59 \{root.curve.threshold}";
+        stroke: root.trace.alarm ? Theme.warn : Theme.text3;
+        stroke-width: 1px;
+        stroke-dash-array: [3px, 4px];
+    }
+    if !root.curve.estimated: HistoryLine {
+        width: root.width;
+        height: root.height;
+        trace: root.trace;
+    }
+    if root.curve.estimated: HistoryLine {
+        width: root.width;
+        height: root.height;
+        trace: root.trace;
+        stroke-dash-array: [5px, 3px];
+    }
+    if root.trace.has-end && !root.trace.missing: Rectangle {
+        x: root.width * root.trace.end-x / 59 - 3px;
+        y: root.height * root.trace.end-y / 100 - 3px;
+        width: 6px;
+        height: 6px;
+        border-radius: 3px;
+        background: root.trace.alarm ? Theme.warn : Theme.accent;
+    }
+    if root.trace.missing: Rectangle {
+        x: root.width - self.width;
+        width: no-data.preferred-width + 6px;
+        height: 16px;
+        background: Theme.panel;
+        no-data := Text {
+            x: 6px;
+            text: Words.no-data;
+            color: Theme.text2;
+            font-size: root.note-size;
+        }
+    }
+}
+
+// Number with a smaller unit on the same baseline.
+export component Amount inherits HorizontalLayout {
+    in property <string> number;
+    in property <string> unit;
+    in property <length> size;
+    in property <length> unit-size;
+    in property <length> gap: 2px;
+    in property <color> color: Theme.text;
+    in property <color> unit-color: Theme.text2;
+    in property <int> weight: 400;
+    in property <length> spacing-correction;
+    // Segoe UI places the baseline at 1.079 of the font size below the top of the line.
+    property <length> baseline: root.size * 1.079;
+    spacing: root.gap;
+    alignment: start;
+    Text {
+        text: root.number;
+        // The baseline below belongs to this font.
+        font-family: "Segoe UI";
+        font-size: root.size;
+        font-weight: root.weight;
+        letter-spacing: root.spacing-correction;
+        color: root.color;
+        vertical-alignment: top;
+    }
+    if root.unit != "": Rectangle {
+        width: unit-text.preferred-width;
+        unit-text := Text {
+            x: 0px;
+            y: root.baseline - root.unit-size * 1.079;
+            text: root.unit;
+            font-family: "Segoe UI";
+            font-size: root.unit-size;
+            font-weight: root.weight;
+            color: root.unit-color;
+        }
+    }
+}

@@ -1,0 +1,42 @@
+import { Theme } from "model.slint";
+
+// Vertical scrolling with the wheel and a thin bar that only shows up when it is needed.
+export component Scroller inherits Rectangle {
+    in property <length> content-height;
+    property <length> overflow: root.content-height - root.height;
+    min-width: 0px;
+    min-height: 0px;
+    preferred-width: 0px;
+    preferred-height: 0px;
+    clip: true;
+
+    flick := Flickable {
+        width: root.width;
+        height: root.height;
+        interactive: false;
+        content-width: root.width;
+        content-height: max(root.content-height, root.height);
+        @children
+    }
+    if root.overflow > 0.5px: Rectangle {
+        x: root.width - 5px;
+        width: 5px;
+        bar := TouchArea {
+            property <length> start;
+            width: 5px;
+            height: max(24px, root.height * root.height / root.content-height);
+            y: -flick.content-y / root.overflow * (root.height - self.height);
+            moved => {
+                flick.content-y = -clamp(-flick.content-y
+                    + (self.mouse-y - self.pressed-y) * root.overflow / (root.height - self.height),
+                    0px, root.overflow);
+            }
+            Rectangle {
+                x: 1px;
+                width: 4px;
+                border-radius: 2px;
+                background: bar.has-hover || bar.pressed ? Theme.span : Theme.base;
+            }
+        }
+    }
+}

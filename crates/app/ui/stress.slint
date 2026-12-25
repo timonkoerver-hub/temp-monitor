@@ -1,0 +1,149 @@
+import { Theme, Words, Stress, StressPart, StressFact } from "model.slint";
+import { Symbols, Symbol, Amount, Check, Choice, TextButton } from "parts.slint";
+
+component PartRow inherits Rectangle {
+    in property <StressPart> part;
+    in property <int> index;
+    height: 26px;
+    check := Check {
+        x: 0px;
+        width: 62px;
+        label: root.part.name;
+        on: root.part.on;
+        enabled: root.part.enabled;
+        clicked => { Stress.toggle(root.index); }
+    }
+    Text {
+        x: check.width + 8px;
+        width: root.width - self.x;
+        height: root.height;
+        text: root.part.state;
+        color: root.part.bad ? Theme.warn : Theme.text2;
+        font-weight: root.part.bad ? 700 : 400;
+        overflow: elide;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+component FactRow inherits Rectangle {
+    in property <StressFact> fact;
+    property <length> column: 62px;
+    height: 20px;
+    Text {
+        x: 0px;
+        width: root.width - self.x - (root.fact.first != "" ? 3 : root.fact.second != "" ? 2 : 1) * root.column;
+        height: root.height;
+        text: root.fact.label;
+        color: Theme.text2;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    for value[index] in [root.fact.first, root.fact.second, root.fact.third]: Text {
+        x: root.width - (3 - index) * root.column;
+        width: root.column;
+        height: root.height;
+        text: value;
+        color: root.fact.label == "" ? Theme.text3 : Theme.text;
+        font-size: root.fact.label == "" ? 12px : 13px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+}
+
+export component StressBody inherits VerticalLayout {
+    padding-bottom: 4px;
+
+    if Stress.state.running: Rectangle {
+        height: 68px;
+        Amount {
+            x: 0px;
+            y: -8px;
+            height: self.preferred-height;
+            width: self.preferred-width;
+            number: Stress.state.time;
+            size: 56px;
+            unit-size: 22px;
+            spacing-correction: -0.5px;
+        }
+        Text {
+            x: root.width - root.padding-left - root.padding-right - self.width;
+            y: 34px;
+            text: Stress.state.ended ? Stress.state.status : Words.running;
+            color: Theme.text2;
+        }
+        Rectangle {
+            x: 0px;
+            y: 62px;
+            width: parent.width;
+            height: 2px;
+            background: Theme.base;
+            Rectangle {
+                x: 0px;
+                width: parent.width * Stress.state.progress;
+                background: Theme.accent;
+            }
+        }
+    }
+    if !Stress.state.running && Stress.state.ended: Rectangle {
+        height: 30px;
+        if Stress.state.bad: Symbol {
+            x: 0px;
+            y: 5px;
+            commands: Symbols.warning;
+            ink: Theme.warn;
+        }
+        Text {
+            x: Stress.state.bad ? 22px : 0px;
+            width: parent.width - self.x;
+            text: Stress.state.status;
+            color: Stress.state.bad ? Theme.warn : Theme.text;
+            font-size: 15px;
+            font-weight: 600;
+            overflow: elide;
+        }
+    }
+    for part[index] in Stress.parts: PartRow {
+        part: part;
+        index: index;
+    }
+    // Last part is the SSD.
+    if !Stress.state.running && Stress.parts[3].on && Stress.drives.length > 1: HorizontalLayout {
+        padding-left: 24px;
+        padding-top: 2px;
+        Choice {
+            options: Stress.drives;
+            selected: Stress.state.drive;
+            chosen(index) => { Stress.choose-drive(index); }
+        }
+    }
+    if !Stress.state.running: HorizontalLayout {
+        padding-top: 8px;
+        Choice {
+            options: Stress.durations;
+            selected: Stress.state.duration;
+            chosen(index) => { Stress.choose-duration(index); }
+        }
+    }
+    if Stress.state.note != "": VerticalLayout {
+        padding-top: 8px;
+        Text {
+            text: Stress.state.note;
+            color: Theme.text2;
+            wrap: word-wrap;
+        }
+    }
+    HorizontalLayout {
+        padding-top: 10px;
+        padding-bottom: 6px;
+        alignment: start;
+        TextButton {
+            text: Stress.state.action;
+            enabled: Stress.state.running ? !Stress.state.ended : Stress.state.can-start;
+            clicked => { Stress.press(); }
+        }
+    }
+    for fact in Stress.facts: FactRow {
+        fact: fact;
+    }
+}

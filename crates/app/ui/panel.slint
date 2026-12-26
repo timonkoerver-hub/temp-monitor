@@ -1,5 +1,6 @@
-import { Theme, Words, Live, Reading, Curve, Row, RowKind, Side, Drive, Panel, Actions, Drag, CoreView, Stress } from "model.slint";
-import { Symbols, Symbol, Pressable, IconButton, Track, Plot, Amount } from "parts.slint";
+import { Theme, Words, Live, Reading, Curve, Row, RowKind, Side, Drive, Panel, Actions, Drag, CoreView, Stress, Design } from "model.slint";
+import { Symbols, Symbol, Pressable, IconButton } from "parts.slint";
+import { Frame, Title, MainValue, SideValue, Track, Plot } from "designs.slint";
 import { StressBody } from "stress.slint";
 
 // Columns with fixed positions instead of a layout: a changed number then never causes a
@@ -22,7 +23,7 @@ component ValueRow inherits Rectangle {
         width: root.now-x - root.gap;
         height: 18px;
         text: root.reading.label;
-        color: root.reading.alarm ? Theme.warn : Theme.text2;
+        color: root.reading.alarm ? Theme.warn-ink : Theme.text2;
         font-size: 13px;
         font-weight: root.reading.alarm ? 700 : 400;
         overflow: elide;
@@ -34,11 +35,11 @@ component ValueRow inherits Rectangle {
         width: root.spread ? root.width - root.now-x : 74px;
         height: 18px;
         text: root.reading.unit == "" ? root.reading.number : root.reading.number + " " + root.reading.unit;
-        color: root.reading.alarm ? Theme.warn : root.reading.missing ? Theme.text3 : Theme.text;
+        color: root.reading.alarm ? Theme.warn-ink : root.reading.missing ? Theme.text3 : Theme.text;
         // Digits of the Chinese font are wider than the column.
-        font-family: root.reading.words ? Words.font : "Segoe UI";
+        font-family: root.reading.words ? Theme.font : Theme.figures;
         font-size: root.narrow ? 13px : 14px;
-        font-weight: root.reading.alarm ? 700 : 400;
+        font-weight: root.reading.alarm ? 700 : root.reading.missing ? 400 : Theme.figure-weight;
         horizontal-alignment: right;
         vertical-alignment: center;
     }
@@ -49,7 +50,7 @@ component ValueRow inherits Rectangle {
         height: 18px;
         text: root.reading.low;
         color: Theme.text3;
-        font-family: "Segoe UI";
+        font-family: Theme.figures;
         font-size: root.narrow ? 11px : 12px;
         horizontal-alignment: right;
         vertical-alignment: center;
@@ -61,7 +62,7 @@ component ValueRow inherits Rectangle {
         height: 18px;
         text: root.reading.high;
         color: Theme.text3;
-        font-family: "Segoe UI";
+        font-family: Theme.figures;
         font-size: root.narrow ? 11px : 12px;
         horizontal-alignment: right;
         vertical-alignment: center;
@@ -143,6 +144,7 @@ component CoreRow inherits Rectangle {
             : self.reading.missing || self.number == "" ? "–" : self.number + " " + self.reading.unit;
         color: root.header || self.reading.missing ? Theme.text3 : Theme.text;
         font-size: root.header ? 12px : root.narrow ? 13px : 14px;
+        font-weight: root.header || self.reading.missing ? 400 : Theme.figure-weight;
         horizontal-alignment: right;
         vertical-alignment: center;
     }
@@ -193,6 +195,11 @@ component RowView inherits Rectangle {
         : root.entry.kind == RowKind.columns ? 20px
         : root.entry.kind == RowKind.title || root.entry.kind == RowKind.core-title ? 30px
         : 19px;
+    if Theme.ruled && root.entry.kind != RowKind.title && root.entry.kind != RowKind.core-title: Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: root.entry.kind == RowKind.columns || root.entry.kind == RowKind.core-columns ? Theme.base : Theme.grid;
+    }
     if root.entry.kind == RowKind.value || root.entry.kind == RowKind.wide: ValueRow {
         width: root.width;
         entry: root.entry;
@@ -226,90 +233,6 @@ component RowView inherits Rectangle {
     }
 }
 
-// Main value. On a warning it stands inverted on the warning colour.
-component MainValue inherits Rectangle {
-    in property <Reading> reading;
-    in property <bool> estimated;
-    in property <length> size: 56px;
-    in property <length> unit-size: 22px;
-    in property <length> missing-size: 18px;
-    in property <length> line: 58px;
-    property <bool> inverted: root.reading.alarm && !root.reading.missing;
-
-    height: root.line + (root.estimated && !root.reading.missing ? 18px : 0px);
-    width: root.reading.missing ? missing.preferred-width
-        : amount.x + amount.preferred-width + (root.inverted ? 6px : 0px);
-
-    if root.inverted: Rectangle {
-        height: root.line;
-        y: 0px;
-        border-radius: 6px;
-        background: Theme.warn;
-    }
-    missing := Text {
-        visible: root.reading.missing;
-        x: 0px;
-        y: root.line - self.preferred-height - 6px;
-        text: Words.not-available;
-        color: Theme.text3;
-        font-size: root.missing-size;
-    }
-    amount := Amount {
-        visible: !root.reading.missing;
-        x: root.inverted ? 6px : root.estimated ? 20px : 0px;
-        // The line height of the design is smaller than that of the font.
-        y: (root.line - root.size * 1.33) / 2 - root.size * 0.03;
-        width: self.preferred-width;
-        height: self.preferred-height;
-        number: root.reading.number;
-        unit: root.reading.unit;
-        size: root.size;
-        unit-size: root.unit-size;
-        gap: 3px;
-        spacing-correction: root.size > 40px ? -0.5px : 0px;
-        color: root.inverted ? Theme.on-warn : Theme.text;
-        unit-color: root.inverted ? Theme.on-warn : Theme.text2;
-    }
-    if root.estimated && !root.reading.missing: Text {
-        x: 0px;
-        y: 24px;
-        text: "≈";
-        color: Theme.text2;
-        font-size: root.unit-size;
-    }
-    if root.estimated && !root.reading.missing: Text {
-        x: 0px;
-        y: root.line;
-        height: 18px;
-        text: Words.estimated;
-        color: Theme.text2;
-        font-size: 13px;
-    }
-}
-
-component SideValue inherits VerticalLayout {
-    in property <Side> side;
-    property <Reading> reading: Live.readings[root.side.reading];
-    HorizontalLayout {
-        alignment: end;
-        height: 26px;
-        Amount {
-            number: root.reading.missing ? "–" : root.reading.number;
-            unit: root.reading.missing ? "" : root.reading.unit;
-            size: 22px;
-            unit-size: 13px;
-            color: root.reading.alarm ? Theme.warn : Theme.text;
-            weight: root.reading.alarm ? 700 : 400;
-        }
-    }
-    Text {
-        text: root.side.label;
-        color: Theme.text3;
-        font-size: 12px;
-        horizontal-alignment: right;
-    }
-}
-
 component Remark inherits Rectangle {
     in property <Reading> reading;
     height: 20px;
@@ -317,7 +240,7 @@ component Remark inherits Rectangle {
         x: 0px;
         y: 3px;
         commands: Symbols.warning;
-        ink: Theme.warn;
+        ink: Theme.warn-ink;
     }
     Text {
         x: root.reading.alarm ? 22px : 0px;
@@ -325,7 +248,7 @@ component Remark inherits Rectangle {
         width: root.width - self.x;
         height: 17px;
         text: root.reading.remark;
-        color: root.reading.alarm ? Theme.warn : Theme.text2;
+        color: root.reading.alarm ? Theme.warn-ink : Theme.text2;
         font-size: 13px;
         font-weight: root.reading.alarm ? 700 : 400;
         overflow: elide;
@@ -341,10 +264,7 @@ component DriveView inherits VerticalLayout {
         temperature := MainValue {
             x: parent.width - self.width;
             reading: root.reading;
-            size: 32px;
-            unit-size: 16px;
-            missing-size: 13px;
-            line: 32px;
+            small: true;
         }
         name := Text {
             x: 0px;
@@ -360,7 +280,7 @@ component DriveView inherits VerticalLayout {
             visible: self.room >= 40px;
             width: min(120px, self.room);
             x: temperature.x - 13px - self.width;
-            y: 3px;
+            y: Theme.design == Design.bench ? 5px : 3px;
             height: 22px;
             curve: curve;
             note-size: 11px;
@@ -370,6 +290,7 @@ component DriveView inherits VerticalLayout {
         height: 24px;
         padding-top: 1px;
         alignment: space-between;
+        spacing: 8px;
         for side in root.drive.sides: HorizontalLayout {
             property <Reading> value: Live.readings[side.reading];
             spacing: 4px;
@@ -377,6 +298,8 @@ component DriveView inherits VerticalLayout {
                 text: side.label;
                 color: Theme.text3;
                 font-size: 12px;
+                // The numbers always have their place, the labels get what is left.
+                overflow: elide;
                 vertical-alignment: center;
             }
             Text {
@@ -402,47 +325,54 @@ component PanelBody inherits VerticalLayout {
     in property <bool> narrow;
     property <Reading> main: Live.readings[root.panel.main];
     property <CoreView> view: CoreView.now;
+    property <bool> bench: Theme.design == Design.bench;
+    property <bool> racing: Theme.design == Design.racing;
+    // Room at the right for the dot at the end of a curve that has no field around it.
+    property <length> dot: Theme.design == Design.calm ? 3px : 0px;
+    padding-top: root.bench ? 8px : root.racing ? 4px : 0px;
     padding-left: 14px;
     padding-right: 14px;
 
     if root.panel.stress: StressBody { }
     if root.panel.drives.length == 0 && !root.panel.stress: Rectangle {
-        height: value.height;
+        // The comma of the drawn digits reaches below the line.
+        height: value.height + (root.racing ? 2px : 0px);
         value := MainValue {
             x: 0px;
             y: 0px;
             reading: root.main;
             estimated: root.panel.estimated;
+            room: parent.width - (root.bench ? sides.min-width + 6px : sides.preferred-width + 8px);
         }
         sides := HorizontalLayout {
-            x: parent.width - self.preferred-width;
-            y: parent.height - self.preferred-height - 5px;
-            width: self.preferred-width;
+            x: parent.width - self.width;
+            y: Theme.design == Design.calm ? parent.height - self.preferred-height - 5px : 0px;
+            width: root.bench ? parent.width - value.width - 6px : self.preferred-width;
             height: self.preferred-height;
-            spacing: root.narrow ? 10px : 14px;
+            spacing: root.bench ? 6px : root.narrow ? 10px : 14px;
             for side in root.panel.sides: SideValue {
                 side: side;
             }
         }
         for curve in root.panel.sparks: Plot {
-            width: max(40px, min(120px, parent.width - value.width - 14px));
-            x: parent.width - self.width - 3px;
-            y: 26px;
-            height: 22px;
+            width: root.bench ? parent.width - value.width - 6px : max(40px, min(120px, parent.width - value.width - 14px));
+            x: parent.width - self.width - root.dot;
+            y: root.bench ? 0px : 26px;
+            height: root.bench ? 58px : 22px;
             curve: curve;
             note-size: 11px;
         }
     }
     if root.panel.scaled: Rectangle {
-        height: 41px;
+        height: root.bench ? 45px : 41px;
         Track {
-            y: 2px;
+            y: root.bench ? 5px : 2px;
             height: 14px;
             alarm-mark: 6px;
             reading: root.main;
         }
         Remark {
-            y: 16px;
+            y: root.bench ? 19px : 16px;
             reading: root.main;
         }
     }
@@ -470,7 +400,7 @@ component PanelBody inherits VerticalLayout {
             Plot {
                 x: 0px;
                 y: 1px;
-                width: parent.width - 3px;
+                width: parent.width - root.dot;
                 height: parent.height - 2px;
                 curve: curve;
             }
@@ -502,7 +432,7 @@ component PanelBody inherits VerticalLayout {
         }
     }
     if root.panel.rows.length > 0: VerticalLayout {
-        padding-top: 2px;
+        padding-top: root.bench ? 6px : 2px;
         for row in root.panel.rows: RowView {
             entry: row;
             narrow: root.narrow;
@@ -524,8 +454,6 @@ export component PanelView inherits Rectangle {
     min-width: 0px;
     preferred-width: 0px;
     horizontal-stretch: 1;
-    border-radius: 8px;
-    background: Theme.panel;
     opacity: Drag.panel == root.panel.index ? 0.4 : 1;
 
     property <int> dragged: Drag.panel;
@@ -533,6 +461,11 @@ export component PanelView inherits Rectangle {
         if root.dragged >= 0 {
             Drag.report-panel(root.panel.index, root.column, root.absolute-position.y, root.height);
         }
+    }
+
+    Frame {
+        alarm: root.alarm;
+        open: root.panel.open;
     }
 
     head := Rectangle {
@@ -553,7 +486,7 @@ export component PanelView inherits Rectangle {
         if head-focus.has-focus: Rectangle {
             border-width: 2px;
             border-color: Theme.accent;
-            border-radius: 8px;
+            border-radius: 8px * Theme.roundness;
         }
         touch := TouchArea {
             enabled: !Drag.locked;
@@ -573,22 +506,18 @@ export component PanelView inherits Rectangle {
             }
         }
         HorizontalLayout {
-            padding-left: 14px;
             padding-right: 4px;
             spacing: 8px;
-            Text {
-                text: root.panel.name;
-                color: Theme.text;
-                font-size: 15px;
-                font-weight: 600;
-                vertical-alignment: center;
+            Title {
+                name: root.panel.name;
+                alarm: root.alarm;
             }
             if root.panel.beta: VerticalLayout {
                 alignment: center;
                 Rectangle {
                     height: 18px;
                     width: beta.preferred-width + 12px;
-                    border-radius: 4px;
+                    border-radius: 4px * Theme.roundness;
                     border-width: 1px;
                     border-color: Theme.text3;
                     beta := Text {
@@ -612,7 +541,7 @@ export component PanelView inherits Rectangle {
                 Rectangle {
                     height: 22px;
                     width: root.panel.open ? flag.preferred-width + 37px : 26px;
-                    border-radius: 4px;
+                    border-radius: 4px * Theme.roundness;
                     background: Theme.warn;
                     Symbol {
                         x: root.panel.open ? 8px : 5px;
@@ -633,11 +562,13 @@ export component PanelView inherits Rectangle {
                 text: root.panel.stress ? Stress.state.status
                     : root.main.missing ? Words.not-available
                     : (root.panel.estimated ? "≈ " : "") + root.main.number + " " + root.main.unit;
-                color: root.panel.stress ? (Stress.state.bad ? Theme.warn : Theme.text2)
-                    : root.main.missing ? Theme.text3 : root.main.alarm ? Theme.warn : Theme.text;
+                color: root.panel.stress ? (Stress.state.bad ? Theme.warn-ink : Theme.text2)
+                    : root.main.missing ? Theme.text3 : root.main.alarm ? Theme.warn-ink : Theme.text;
                 font-size: root.main.missing || root.panel.stress ? 13px : 18px;
                 font-weight: root.main.alarm ? 700 : 400;
                 overflow: elide;
+                // A shortened number would be a wrong one.
+                min-width: root.panel.stress ? 0px : self.preferred-width;
                 vertical-alignment: center;
             }
             if !root.panel.open && root.panel.estimated && !root.main.missing: Text {
@@ -650,7 +581,10 @@ export component PanelView inherits Rectangle {
             if !root.panel.open && root.main.has-scale && !root.main.missing && !root.main.alarm: VerticalLayout {
                 alignment: center;
                 Track {
-                    width: 40px;
+                    // Gives way first if the name is long.
+                    min-width: 16px;
+                    preferred-width: 40px;
+                    max-width: 40px;
                     height: 8px;
                     reading: root.main;
                 }
@@ -704,7 +638,5 @@ export component PanelView inherits Rectangle {
                 self.absolute-position.y + self.mouse-y - root.absolute-position.y + self.height - self.pressed-y);
         }
         double-clicked => { Actions.auto-height(root.panel.index); }
-        Rectangle { x: 5px; y: 9.5px; width: 6px; height: 1.5px; background: Theme.text3; }
-        Rectangle { x: 9.5px; y: 5px; width: 1.5px; height: 6px; background: Theme.text3; }
     }
 }

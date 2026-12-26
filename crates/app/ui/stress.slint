@@ -18,7 +18,7 @@ component PartRow inherits Rectangle {
         width: root.width - self.x;
         height: root.height;
         text: root.part.state;
-        color: root.part.bad ? Theme.warn : Theme.text2;
+        color: root.part.bad ? Theme.warn-ink : Theme.text2;
         font-weight: root.part.bad ? 700 : 400;
         overflow: elide;
         horizontal-alignment: right;
@@ -91,13 +91,13 @@ export component StressBody inherits VerticalLayout {
             x: 0px;
             y: 5px;
             commands: Symbols.warning;
-            ink: Theme.warn;
+            ink: Theme.warn-ink;
         }
         Text {
             x: Stress.state.bad ? 22px : 0px;
             width: parent.width - self.x;
             text: Stress.state.status;
-            color: Stress.state.bad ? Theme.warn : Theme.text;
+            color: Stress.state.bad ? Theme.warn-ink : Theme.text;
             font-size: 15px;
             font-weight: 600;
             overflow: elide;

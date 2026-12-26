@@ -1,4 +1,5 @@
 import { Theme, Words, Setting, SettingKind, Actions } from "model.slint";
+import { Wheel } from "wheel.slint";
 import { Symbols, Pressable, IconButton, TextButton, Check, Choice, WideChoice } from "parts.slint";
 import { Scroller } from "scroller.slint";
 
@@ -7,7 +8,7 @@ component Switch inherits Rectangle {
     in property <bool> enabled: true;
     width: 38px;
     height: 20px;
-    border-radius: 10px;
+    border-radius: 10px * Theme.roundness;
     border-width: root.on ? 0px : 1px;
     border-color: Theme.text3;
     background: root.on ? Theme.accent : transparent;
@@ -16,7 +17,7 @@ component Switch inherits Rectangle {
         x: root.on ? 22px : 4px;
         width: 12px;
         height: 12px;
-        border-radius: 6px;
+        border-radius: 6px * Theme.roundness;
         background: root.on ? Theme.on-accent : Theme.text2;
         animate x { duration: 120ms; }
     }
@@ -27,7 +28,7 @@ component NumberField inherits Rectangle {
     callback entered(value: string);
     width: 68px;
     height: 26px;
-    border-radius: 4px;
+    border-radius: 4px * Theme.roundness;
     border-width: input.has-focus ? 2px : 1px;
     border-color: input.has-focus ? Theme.accent : Theme.base;
     background: Theme.window;
@@ -100,6 +101,23 @@ component SettingView inherits VerticalLayout {
             options: root.setting.options;
             selected: root.setting.selected;
             chosen(index) => { Actions.set-choice(root.setting.key, index); }
+        }
+    }
+    if root.setting.kind == SettingKind.wheels: HorizontalLayout {
+        padding-top: 6px;
+        padding-bottom: 10px;
+        spacing: 16px;
+        Wheel {
+            label: root.setting.label;
+            hue: root.setting.hue;
+            saturation: root.setting.saturation;
+            picked(hue, saturation) => { Actions.pick-colour(root.setting.key, hue, saturation); }
+        }
+        Wheel {
+            label: root.setting.second-label;
+            hue: root.setting.second-hue;
+            saturation: root.setting.second-saturation;
+            picked(hue, saturation) => { Actions.pick-colour(root.setting.second-key, hue, saturation); }
         }
     }
     if root.setting.kind == SettingKind.switch || root.setting.kind == SettingKind.number || root.setting.kind == SettingKind.button: HorizontalLayout {

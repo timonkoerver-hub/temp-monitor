@@ -18,6 +18,43 @@ pub enum Appearance {
     System,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Design {
+    Calm,
+    Bench,
+    Racing,
+}
+
+impl Design {
+    pub const ALL: [Self; 3] = [Self::Calm, Self::Bench, Self::Racing];
+}
+
+/// Place on the colour wheel.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Tint {
+    /// Degrees from red over yellow and green to blue.
+    pub hue: f32,
+    /// 0 in the centre of the wheel, 1 at its edge.
+    pub saturation: f32,
+}
+
+impl Tint {
+    fn is_valid(&self) -> bool {
+        (0.0..=360.0).contains(&self.hue) && (0.0..=1.0).contains(&self.saturation)
+    }
+}
+
+/// Colours chosen by the user. `None`: the original colour of the design.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tints {
+    /// Curves, bars, marks and switches.
+    pub primary: Option<Tint>,
+    /// Window, panels, lines and buttons.
+    pub secondary: Option<Tint>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct Placement {
     /// Physical pixels on the virtual desktop.
@@ -87,6 +124,9 @@ pub struct Settings {
     /// `None`: the language of Windows.
     pub language: Option<Language>,
     pub appearance: Appearance,
+    pub design: Design,
+    /// Every design remembers its own colours.
+    pub colours: BTreeMap<Design, Tints>,
     pub pinned: bool,
     /// Panels cannot be dragged.
     pub locked: bool,
@@ -112,6 +152,8 @@ impl Default for Settings {
         Self {
             language: None,
             appearance: Appearance::Dark,
+            design: Design::Calm,
+            colours: BTreeMap::new(),
             pinned: false,
             locked: false,
             csv: false,
@@ -168,6 +210,10 @@ impl Settings {
             self.arrangements = Arrangement::defaults();
         }
         self.thresholds.retain(|_, value| THRESHOLD.contains(value));
+        for tints in self.colours.values_mut() {
+            tints.primary = tints.primary.filter(Tint::is_valid);
+            tints.secondary = tints.secondary.filter(Tint::is_valid);
+        }
         self.base_load = self.base_load.min(*BASE_LOAD.end() as u32);
         self
     }
@@ -183,6 +229,11 @@ impl Settings {
 
     pub fn panel_mut(&mut self, area: Area) -> &mut PanelState {
         self.panels.entry(area).or_insert_with(|| PanelState::first(area))
+    }
+
+    /// Colours for the design in use.
+    pub fn tints(&self) -> Tints {
+        self.colours.get(&self.design).copied().unwrap_or_default()
     }
 
     pub fn is_visible(&self, key: &str) -> bool {
@@ -233,6 +284,9 @@ mod tests {
         settings.window = Some(Placement { x: -1900, y: 20, width: 1000.0, height: 720.5 });
         settings.language = Some(Language::Japanese);
         settings.stress.drive = Some('D');
+        settings.design = Design::Racing;
+        let primary = Some(Tint { hue: 210.0, saturation: 0.8 });
+        settings.colours.insert(Design::Bench, Tints { primary, secondary: None });
         settings.set_visible("cpu.fclk", false);
         settings.thresholds.insert("cpu.temp".into(), 88.0);
         settings.panel_mut(Area::Ssd).height = Some(300.0);
@@ -253,10 +307,14 @@ mod tests {
 
     #[test]
     fn invalid_content_is_repaired() {
-        let text = "base_load = 9000\narrangements = []\n[thresholds]\n\"cpu.temp\" = 900.0\n";
+        let text = "base_load = 9000\narrangements = []\n[thresholds]\n\"cpu.temp\" = 900.0\n\
+                    [colours.bench]\nprimary = { hue = nan, saturation = 0.5 }\n\
+                    secondary = { hue = 20.0, saturation = 0.5 }\n";
         let settings = toml::from_str::<Settings>(text).unwrap().repaired();
         assert_eq!(settings.base_load, 500);
         assert_eq!(settings.arrangements, Arrangement::defaults());
         assert!(settings.thresholds.is_empty());
+        let secondary = Some(Tint { hue: 20.0, saturation: 0.5 });
+        assert_eq!(settings.colours[&Design::Bench], Tints { primary: None, secondary });
     }
 }

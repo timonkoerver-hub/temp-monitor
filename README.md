@@ -10,6 +10,7 @@ One small window for the values you would otherwise need four programs for: CPU,
 - **Stays on your PC.** No network access, no account, no data collection.
 - **Light.** One program of about 12 MB, no services in the background.
 - **Panels as you like.** Move, stack, resize and hide them. Choose the values and curves.
+- **Three designs.** Calm, test bench and redline, dark or light, each in two colours of your choice.
 - **Languages.** English, German, Spanish, Japanese and Simplified Chinese. Translations have not been checked by native speakers yet, corrections are welcome.
 
 ## Download
@@ -18,10 +19,12 @@ One small window for the values you would otherwise need four programs for: CPU,
 2. Install the free driver [PawnIO](https://pawnio.eu). Without it there is no CPU temperature.
 3. For frame rates, install and run [RTSS](https://www.guru3d.com/download/rtss-rivatuner-statistics-server-download/) (it comes with MSI Afterburner).
 
+**Update:** Run the new setup over the old version. Your settings stay.
+
 **Windows shows "Windows protected your PC".** The setup is not signed yet, because a certificate costs money. The program is built from this source code on GitHub. You can check the origin of your file:
 
 ```
-gh attestation verify TempMonitor-Setup-0.9.0.exe --repo timonkoerver-hub/temp-monitor
+gh attestation verify TempMonitor-Setup-0.10.0.exe --repo timonkoerver-hub/temp-monitor
 ```
 
 Requires Windows 10 or 11, 64 bit, and administrator rights for the sensors.
@@ -52,6 +55,22 @@ Values that your hardware does not deliver are not shown. A value that should be
 - **Core clock:** The effective clock. Sleeping cores show low values, as in Ryzen Master. Other programs often show the clock that is set.
 - **Temperature of other Ryzen:** The value for the fan control (Tctl), as in MSI Afterburner. It falls slowly, so after a load it stays several degrees above the average that Ryzen Master shows.
 - **Anti-cheat:** Some games refuse to start while the PawnIO driver is loaded. Temp Monitor cannot change that.
+
+## Designs
+
+The picture at the top shows *Calm*. The other two:
+
+| Test bench | Redline |
+|---|---|
+| ![Design Test bench with example values](docs/images/test-bench.png) | ![Design Redline with example values](docs/images/redline.png) |
+
+Choose under *Settings → Design*. Every design can be dark, light or follow Windows, and remembers its own two colours.
+
+![Settings with the choice of design and two colour wheels](docs/images/colours.png)
+
+- **Primary** colours curves, bars and switches, **secondary** colours window and surfaces.
+- The wheel sets hue and saturation. Temp Monitor sets the brightness, so that text stays readable.
+- The colour of warnings never changes.
 
 ## Stress test
 
@@ -105,12 +124,15 @@ Ein kleines Fenster für alles, wofür man sonst vier Programme braucht: CPU, Gr
 - **Liest nur.** Verändert weder Takt noch Spannung noch Lüfter.
 - **Bleibt auf dem PC.** Kein Netzwerkzugriff, kein Konto, keine Datensammlung.
 - **Fenster nach Wunsch.** Verschieben, stapeln, vergrössern, ausblenden. Werte und Kurven sind wählbar.
+- **Drei Designs.** Ruhig, Prüfstand und Grenzbereich, dunkel oder hell, jedes in zwei Farben nach Wahl. Bilder stehen oben unter [Designs](#designs).
 
 ### Installieren
 
 1. `TempMonitor-Setup-….exe` von der [Release-Seite](https://github.com/timonkoerver-hub/temp-monitor/releases) laden und starten.
 2. Den kostenlosen Treiber [PawnIO](https://pawnio.eu) installieren. Ohne ihn gibt es keine CPU-Temperatur.
 3. Für die Bildrate muss RTSS laufen (kommt mit MSI Afterburner).
+
+**Aktualisieren:** Neues Setup über die alte Version laufen lassen. Die Einstellungen bleiben.
 
 **Windows meldet "Der Computer wurde durch Windows geschützt".** Das Setup ist noch nicht signiert, weil ein Zertifikat Geld kostet. Gebaut wird es auf GitHub aus diesem Quellcode.
 

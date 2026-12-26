@@ -6,7 +6,8 @@ use temp_sensors::model::{Channel, Unit};
 use temp_sensors::sampler::{HISTORY, Series};
 
 use crate::catalog::{Area, Catalog, CurveSpec, Kind, Scale, Value};
-use crate::settings::Settings;
+use crate::digits;
+use crate::settings::{Design, Settings};
 use crate::texts::{Texts, fill};
 use crate::{Reading, Trace};
 
@@ -151,6 +152,10 @@ pub fn reading(value: &Value, samples: &Samples, settings: &Settings, texts: &Te
         }
         .into();
     }
+    match settings.design {
+        Design::Calm | Design::Bench => reading.room = digits::room(&reading.number),
+        Design::Racing => (reading.shape, reading.shape_width) = digits::shape(&reading.number),
+    }
     reading
 }
 
@@ -179,7 +184,7 @@ fn flags_reading(
     }
 }
 
-pub fn trace(curve: &CurveSpec, samples: &Samples, alarm: bool) -> Trace {
+pub fn trace(curve: &CurveSpec, samples: &Samples, alarm: bool, design: Design) -> Trace {
     let Some(series) = samples.series(&curve.id) else {
         return Trace { missing: true, ..Trace::default() };
     };
@@ -187,6 +192,7 @@ pub fn trace(curve: &CurveSpec, samples: &Samples, alarm: bool) -> Trace {
     let first = HISTORY - series.history.len();
     let mut trace = Trace { alarm, missing: series.now.is_none(), ..Trace::default() };
     let mut commands = String::with_capacity(HISTORY * 11);
+    let mut area = String::new();
     let mut drawing = false;
     for (index, value) in series.history.iter().enumerate() {
         let Some(value) = value else {
@@ -196,11 +202,28 @@ pub fn trace(curve: &CurveSpec, samples: &Samples, alarm: bool) -> Trace {
         let (x, y) = (first + index, y(*value));
         // Writing to a string cannot fail.
         let _ = write!(commands, "{}{x} {y:.1}", if drawing { "L" } else { "M" });
+        if design == Design::Racing {
+            // Every gap in the curve is a gap in the area as well.
+            if !drawing {
+                close(&mut area, trace.end_x);
+                let _ = write!(area, "M{x} 100");
+            }
+            let _ = write!(area, "L{x} {y:.1}");
+        }
         drawing = true;
         (trace.has_end, trace.end_x, trace.end_y) = (true, x as f32, y);
     }
+    close(&mut area, trace.end_x);
     trace.commands = commands.into();
+    trace.area = area.into();
     trace
+}
+
+/// Leads the outline below a curve back to the bottom.
+fn close(area: &mut String, x: f32) {
+    if !area.is_empty() {
+        let _ = write!(area, "L{x} 100Z");
+    }
 }
 
 /// Sensors that delivered values since the start and do not any more.
@@ -340,8 +363,9 @@ mod tests {
         let channels = [Channel::measured("a", "", Unit::Watt)];
         let values = [series(&[Some(0.0), None, Some(5.0), Some(20.0)])];
         let samples = Samples { channels: &channels, series: &values };
-        let trace = trace(&curve, &samples, false);
+        let trace = trace(&curve, &samples, false, Design::Racing);
         assert_eq!(trace.commands, "M56 100.0M58 50.0L59 0.0");
+        assert_eq!(trace.area, "M56 100L56 100.0L56 100ZM58 100L58 50.0L59 0.0L59 100Z");
         assert_eq!((trace.end_x, trace.end_y), (59.0, 0.0));
     }
 }

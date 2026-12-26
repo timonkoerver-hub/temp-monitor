@@ -1,0 +1,175 @@
+import { Theme, Words, Live, Reading, Curve, Side } from "model.slint";
+import { Amount, CurveLines } from "parts.slint";
+
+// The calm design: one sign for headroom, everything else is quiet.
+
+export component CalmFrame inherits Rectangle {
+    in property <bool> alarm;
+    in property <bool> open;
+    border-radius: 8px;
+    background: Theme.panel;
+    // Grip in the corner.
+    if root.open: Rectangle { x: root.width - 9px; y: root.height - 4.5px; width: 6px; height: 1.5px; background: Theme.text3; }
+    if root.open: Rectangle { x: root.width - 4.5px; y: root.height - 9px; width: 1.5px; height: 6px; background: Theme.text3; }
+}
+
+export component CalmTitle inherits HorizontalLayout {
+    in property <string> name;
+    in property <bool> alarm;
+    padding-left: 14px;
+    Text {
+        text: root.name;
+        color: Theme.text;
+        font-size: 15px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+export component CalmBrand inherits HorizontalLayout {
+    padding-left: 14px;
+    Text {
+        text: "Temp Monitor";
+        color: Theme.text2;
+        vertical-alignment: center;
+    }
+}
+
+// Main value. On a warning it stands inverted on the warning colour.
+export component CalmMain inherits Rectangle {
+    in property <Reading> reading;
+    in property <bool> estimated;
+    in property <bool> small;
+    in property <length> room;
+    // What stands next to the number takes up to 39 px.
+    property <length> size: root.small ? 32px
+        : clamp((root.room - 39px) / max(0.5, root.reading.room), 30px, 56px);
+    property <length> unit-size: root.small ? 16px : 22px;
+    property <length> line: root.small ? 32px : 58px;
+    property <bool> inverted: root.reading.alarm && !root.reading.missing;
+
+    height: root.line + (root.estimated && !root.reading.missing ? 18px : 0px);
+    width: root.reading.missing ? missing.preferred-width
+        : amount.x + amount.preferred-width + (root.inverted ? 6px : 0px);
+
+    if root.inverted: Rectangle {
+        height: root.line;
+        y: 0px;
+        border-radius: 6px;
+        background: Theme.warn;
+    }
+    missing := Text {
+        visible: root.reading.missing;
+        x: 0px;
+        y: root.line - self.preferred-height - 6px;
+        text: Words.not-available;
+        color: Theme.text3;
+        font-size: root.small ? 13px : 18px;
+    }
+    amount := Amount {
+        visible: !root.reading.missing;
+        x: root.inverted ? 6px : root.estimated ? 20px : 0px;
+        // The line height of the design is smaller than that of the font.
+        y: (root.line - root.size * Theme.figure-line) / 2 - root.size * 0.03;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        number: root.reading.number;
+        unit: root.reading.unit;
+        size: root.size;
+        unit-size: root.unit-size;
+        gap: 3px;
+        spacing-correction: root.size > 40px ? -0.5px : 0px;
+        color: root.inverted ? Theme.on-warn : Theme.text;
+        unit-color: root.inverted ? Theme.on-warn : Theme.text2;
+    }
+    if root.estimated && !root.reading.missing: Text {
+        x: 0px;
+        y: 24px;
+        text: "≈";
+        color: Theme.text2;
+        font-size: root.unit-size;
+    }
+    if root.estimated && !root.reading.missing: Text {
+        x: 0px;
+        y: root.line;
+        height: 18px;
+        text: Words.estimated;
+        color: Theme.text2;
+        font-size: 13px;
+    }
+}
+
+export component CalmSide inherits VerticalLayout {
+    in property <Side> side;
+    property <Reading> reading: Live.readings[root.side.reading];
+    HorizontalLayout {
+        alignment: end;
+        height: 26px;
+        Amount {
+            number: root.reading.missing ? "–" : root.reading.number;
+            unit: root.reading.missing ? "" : root.reading.unit;
+            size: 22px;
+            unit-size: 13px;
+            color: root.reading.alarm ? Theme.warn-ink : Theme.text;
+            weight: root.reading.alarm ? 700 : 400;
+        }
+    }
+    Text {
+        text: root.side.label;
+        color: Theme.text3;
+        font-size: 12px;
+        horizontal-alignment: right;
+    }
+}
+
+// Scale, range since start, now and limit. The one sign that all panels share.
+export component CalmTrack inherits Rectangle {
+    in property <Reading> reading;
+    in property <length> mark: 4px;
+    in property <length> alarm-mark: self.mark;
+
+    if !root.reading.missing: Rectangle {
+        y: root.height / 2 - 1px;
+        height: 2px;
+        background: Theme.base;
+    }
+    if root.reading.missing: Path {
+        y: root.height / 2 - 1px;
+        width: root.width;
+        height: 2px;
+        viewbox-width: 100;
+        viewbox-height: 2;
+        fit: fill;
+        commands: "M 0 1 L 100 1";
+        stroke: Theme.base;
+        stroke-width: 2px;
+        stroke-dash-array: [2px, 3px];
+    }
+    if !root.reading.missing: Rectangle {
+        x: root.width * root.reading.start;
+        width: root.width * (root.reading.end - root.reading.start);
+        y: root.height / 2 - 2px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.span;
+    }
+    if root.reading.limit-a >= 0: Rectangle {
+        x: root.width * root.reading.limit-a - 1px;
+        width: 2px;
+        background: root.reading.alarm ? Theme.warn-ink : Theme.limit;
+    }
+    if root.reading.limit-b >= 0: Rectangle {
+        x: root.width * root.reading.limit-b - 1px;
+        width: 2px;
+        background: root.reading.alarm ? Theme.warn-ink : Theme.limit;
+    }
+    if !root.reading.missing: Rectangle {
+        width: root.reading.alarm ? root.alarm-mark : root.mark;
+        x: root.width * root.reading.position - self.width / 2;
+        border-radius: 1px;
+        background: root.reading.alarm ? Theme.warn-ink : Theme.accent;
+    }
+}
+
+export component CalmPlot inherits CurveLines {
+}

@@ -3,8 +3,10 @@
 mod app;
 mod autostart;
 mod catalog;
+mod colours;
 mod csv_log;
 mod diagnosis;
+mod digits;
 mod icon;
 mod layout;
 mod present;

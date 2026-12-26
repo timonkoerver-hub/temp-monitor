@@ -19,7 +19,8 @@ export component Scroller inherits Rectangle {
         @children
     }
     if root.overflow > 0.5px: Rectangle {
-        x: root.width - 5px;
+        // Inside of the outline that panels have in some designs, 3 px with a warning.
+        x: root.width - 5px - (Theme.ruled ? 3px : 0px);
         width: 5px;
         bar := TouchArea {
             property <length> start;
@@ -34,7 +35,7 @@ export component Scroller inherits Rectangle {
             Rectangle {
                 x: 1px;
                 width: 4px;
-                border-radius: 2px;
+                border-radius: 2px * Theme.roundness;
                 background: bar.has-hover || bar.pressed ? Theme.span : Theme.base;
             }
         }

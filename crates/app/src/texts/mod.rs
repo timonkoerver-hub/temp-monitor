@@ -185,9 +185,6 @@ pub struct Texts {
     pub general: &'static str,
     pub language_title: &'static str,
     pub like_windows: &'static str,
-    pub appearance: &'static str,
-    pub dark: &'static str,
-    pub light: &'static str,
     pub start: &'static str,
     pub autostart: &'static str,
     pub autostart_hint: &'static str,
@@ -207,6 +204,21 @@ pub struct Texts {
     pub since_start: &'static str,
     pub since_start_hint: &'static str,
     pub reset: &'static str,
+
+    // Settings: design
+    pub design: &'static str,
+    /// Names of the designs.
+    pub calm: &'static str,
+    pub bench: &'static str,
+    pub racing: &'static str,
+    pub appearance: &'static str,
+    pub dark: &'static str,
+    pub light: &'static str,
+    pub colours: &'static str,
+    pub colours_hint: &'static str,
+    pub primary: &'static str,
+    pub secondary: &'static str,
+    pub original_colours: &'static str,
 
     // Settings: main window
     pub main_window: &'static str,

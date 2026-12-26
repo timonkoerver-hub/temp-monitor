@@ -1,10 +1,11 @@
-import { Appearance, Theme, Words, Live, Column, Setting, Chip, Actions, Drag, Stress } from "model.slint";
+import { Appearance, Design, Colours, Theme, Words, Live, Column, Setting, Chip, Actions, Drag, Stress } from "model.slint";
 import { Symbols, Symbol, Pressable, IconButton, TextButton } from "parts.slint";
 import { PanelView } from "panel.slint";
+import { Brand } from "designs.slint";
 import { SettingsSheet } from "settings.slint";
 import { Scroller } from "scroller.slint";
 
-export { Appearance, Theme, Words, Live, Actions, Drag, Stress }
+export { Appearance, Design, Colours, Theme, Words, Live, Actions, Drag, Stress }
 
 component ColumnView inherits Rectangle {
     in property <Column> column;
@@ -76,7 +77,7 @@ export component MainWindow inherits Window {
     always-on-top: root.pinned;
     resize-border-width: 5px;
     background: Theme.window;
-    default-font-family: Words.font;
+    default-font-family: Theme.font;
     default-font-size: 13px;
     min-width: 360px;
     min-height: 320px;
@@ -101,14 +102,9 @@ export component MainWindow inherits Window {
             WindowMoveArea {
                 height: 36px;
                 HorizontalLayout {
-                    padding-left: 14px;
                     padding-right: 4px;
                     spacing: 8px;
-                    Text {
-                        text: "Temp Monitor";
-                        color: Theme.text2;
-                        vertical-alignment: center;
-                    }
+                    Brand { }
                     Rectangle {
                         horizontal-stretch: 1;
                         min-width: 0px;
@@ -203,7 +199,7 @@ export component MainWindow inherits Window {
             y: Drag.line-y;
             width: Drag.line-width;
             height: Drag.line-height;
-            border-radius: 2px;
+            border-radius: 2px * Theme.roundness;
             background: Theme.accent;
         }
         if Drag.panel >= 0: Rectangle {
@@ -211,7 +207,7 @@ export component MainWindow inherits Window {
             y: Drag.y + 8px;
             width: ghost.preferred-width + 20px;
             height: 27px;
-            border-radius: 6px;
+            border-radius: 6px * Theme.roundness;
             background: Theme.raised;
             ghost := Text {
                 text: Drag.name;

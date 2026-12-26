@@ -1,0 +1,83 @@
+import { Theme } from "model.slint";
+
+// Hue around the centre, saturation from the centre to the edge. Arrow keys work as well.
+export component Wheel inherits VerticalLayout {
+    in property <string> label;
+    in property <float> hue;
+    in property <float> saturation;
+    callback picked(hue: float, saturation: float);
+
+    spacing: 8px;
+    horizontal-stretch: 1;
+    preferred-width: 0px;
+
+    Text {
+        text: root.label;
+        color: Theme.text2;
+        overflow: elide;
+    }
+    Rectangle {
+        height: self.width;
+
+        keys := FocusScope {
+            focus-on-click: true;
+            key-pressed(event) => {
+                if event.text == Key.LeftArrow { root.picked(mod(root.hue + 355, 360), root.saturation); return accept; }
+                if event.text == Key.RightArrow { root.picked(mod(root.hue + 5, 360), root.saturation); return accept; }
+                if event.text == Key.UpArrow { root.picked(root.hue, min(1, root.saturation + 0.05)); return accept; }
+                if event.text == Key.DownArrow { root.picked(root.hue, max(0, root.saturation - 0.05)); return accept; }
+                reject
+            }
+        }
+        if keys.has-focus: Rectangle {
+            border-radius: self.width / 2;
+            border-width: 2px;
+            border-color: Theme.accent;
+        }
+        disc := Rectangle {
+            x: 5px;
+            y: 5px;
+            width: parent.width - 10px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: @conic-gradient(#f00 0deg, #ff0 60deg, #0f0 120deg, #0ff 180deg, #00f 240deg, #f0f 300deg, #f00 360deg);
+            // The gradient ends at the corner of the square around the disc.
+            Rectangle {
+                border-radius: self.width / 2;
+                background: @radial-gradient(circle, #fff 0%, #fff0 70.7%, #fff0 100%);
+            }
+        }
+        touch := TouchArea {
+            function pick() {
+                root.picked(
+                    mod(atan2((self.mouse-x - self.width / 2) / 1px, (self.height / 2 - self.mouse-y) / 1px) / 1deg + 360, 360),
+                    min(1, sqrt(pow((self.mouse-x - self.width / 2) / disc.width * 2, 2)
+                        + pow((self.mouse-y - self.height / 2) / disc.width * 2, 2))));
+            }
+            pointer-event(event) => {
+                if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                    keys.focus();
+                    self.pick();
+                }
+            }
+            moved => { self.pick(); }
+        }
+        Rectangle {
+            width: 14px;
+            height: 14px;
+            x: parent.width / 2 + disc.width / 2 * root.saturation * sin(root.hue * 1deg) - self.width / 2;
+            y: parent.height / 2 - disc.width / 2 * root.saturation * cos(root.hue * 1deg) - self.height / 2;
+            border-radius: 7px;
+            border-width: 1px;
+            border-color: #000;
+            Rectangle {
+                width: 12px;
+                height: 12px;
+                border-radius: 6px;
+                border-width: 2px;
+                border-color: #fff;
+                background: hsv(root.hue, root.saturation, 1);
+            }
+        }
+    }
+}

@@ -1,0 +1,135 @@
+import { Theme, Design, Reading, Curve, Side } from "model.slint";
+import { CalmFrame, CalmTitle, CalmBrand, CalmMain, CalmSide, CalmTrack, CalmPlot } from "calm.slint";
+import { BenchFrame, BenchTitle, BenchBrand, BenchMain, BenchSide, BenchTrack, BenchPlot } from "bench.slint";
+import { RacingFrame, RacingTitle, RacingBrand, RacingMain, RacingSide, RacingTrack, RacingPlot } from "racing.slint";
+
+// The parts that look different in every design. Whoever uses them does not need to know which
+// design is on.
+
+// Ground of a panel with outline and grip.
+export component Frame inherits Rectangle {
+    in property <bool> alarm;
+    in property <bool> open;
+    if Theme.design == Design.calm: CalmFrame {
+        alarm: root.alarm;
+        open: root.open;
+    }
+    if Theme.design == Design.bench: BenchFrame {
+        alarm: root.alarm;
+        open: root.open;
+    }
+    if Theme.design == Design.racing: RacingFrame {
+        alarm: root.alarm;
+        open: root.open;
+    }
+}
+
+// Name in the head of a panel, with the space at its left.
+export component Title inherits HorizontalLayout {
+    in property <string> name;
+    in property <bool> alarm;
+    if Theme.design == Design.calm: CalmTitle {
+        name: root.name;
+        alarm: root.alarm;
+    }
+    if Theme.design == Design.bench: BenchTitle {
+        name: root.name;
+        alarm: root.alarm;
+    }
+    if Theme.design == Design.racing: RacingTitle {
+        name: root.name;
+        alarm: root.alarm;
+    }
+}
+
+// Name of the app in the title bar.
+export component Brand inherits HorizontalLayout {
+    if Theme.design == Design.calm: CalmBrand {
+    }
+    if Theme.design == Design.bench: BenchBrand {
+    }
+    if Theme.design == Design.racing: RacingBrand {
+    }
+}
+
+// Large value. As large as it needs to be, and smaller only if the room is not enough.
+export component MainValue inherits HorizontalLayout {
+    in property <Reading> reading;
+    in property <bool> estimated;
+    in property <bool> small;
+    in property <length> room: 1000px;
+    width: self.preferred-width;
+    height: self.preferred-height;
+    if Theme.design == Design.calm: CalmMain {
+        room: root.room;
+        reading: root.reading;
+        estimated: root.estimated;
+        small: root.small;
+    }
+    if Theme.design == Design.bench: BenchMain {
+        room: root.room;
+        reading: root.reading;
+        estimated: root.estimated;
+        small: root.small;
+    }
+    if Theme.design == Design.racing: RacingMain {
+        room: root.room;
+        reading: root.reading;
+        estimated: root.estimated;
+        small: root.small;
+    }
+}
+
+// Value next to the large one.
+export component SideValue inherits HorizontalLayout {
+    in property <Side> side;
+    if Theme.design == Design.calm: CalmSide {
+        side: root.side;
+    }
+    if Theme.design == Design.bench: BenchSide {
+        side: root.side;
+    }
+    if Theme.design == Design.racing: RacingSide {
+        side: root.side;
+    }
+}
+
+// Scale, range since start, now and limit. Low ones stand in the lists.
+export component Track inherits Rectangle {
+    in property <Reading> reading;
+    in property <length> mark: 4px;
+    in property <length> alarm-mark: self.mark;
+    if Theme.design == Design.calm: CalmTrack {
+        reading: root.reading;
+        mark: root.mark;
+        alarm-mark: root.alarm-mark;
+    }
+    if Theme.design == Design.bench: BenchTrack {
+        reading: root.reading;
+        mark: root.mark;
+        alarm-mark: root.alarm-mark;
+    }
+    if Theme.design == Design.racing: RacingTrack {
+        reading: root.reading;
+        mark: root.mark;
+        alarm-mark: root.alarm-mark;
+    }
+}
+
+// History of the last 60 seconds.
+export component Plot inherits Rectangle {
+    in property <Curve> curve;
+    in property <length> note-size: 12px;
+    if Theme.design == Design.calm: CalmPlot {
+        curve: root.curve;
+        note-size: root.note-size;
+    }
+    if Theme.design == Design.bench: BenchPlot {
+        curve: root.curve;
+        note-size: root.note-size;
+    }
+    if Theme.design == Design.racing: RacingPlot {
+        curve: root.curve;
+        note-size: root.note-size;
+    }
+}

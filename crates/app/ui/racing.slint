@@ -1,0 +1,604 @@
+import { Theme, Words, Live, Reading, Curve, Side } from "model.slint";
+import { Amount, CurveLines } from "parts.slint";
+
+// The racing design: every main value is read against its limit. Slanted surfaces and drawn
+// digits carry the look. Beyond a limit everything is red, on large and on small scales.
+
+global Shapes {
+    // Slanted segments, each 1 unit wide with its gap and 14 units high. The gap is wider than
+    // the slant, so that a clip between two segments never cuts one.
+    property <string> segment: "h.7l.24 -14h-.7zm1 0";
+    property <string> five: root.segment + root.segment + root.segment + root.segment + root.segment;
+    // Slanted stripes in the same segments.
+    property <string> striped: "m.231 -13.5l.079 -.5l.56 0l-.707 4.5zm-.12 7l.786 -5l-.068 4l-.786 5zm-.041 6.5l.707 -4.5l-.068 4l-.079 .5zm.93 0";
+    property <string> five-striped: root.striped + root.striped + root.striped + root.striped + root.striped;
+    // 10, 20 or 30 of them. Short rows are cheaper to draw.
+    out property <[string]> segments: [
+        "M0 14" + root.five + root.five,
+        "M0 14" + root.five + root.five + root.five + root.five,
+        "M0 14" + root.five + root.five + root.five + root.five + root.five + root.five,
+    ];
+    out property <[string]> stripes: [
+        "M0 14" + root.five-striped + root.five-striped,
+        "M0 14" + root.five-striped + root.five-striped + root.five-striped + root.five-striped,
+        "M0 14" + root.five-striped + root.five-striped + root.five-striped + root.five-striped + root.five-striped + root.five-striped,
+    ];
+    // Strip at the top of a panel with a warning, in pixels. Long enough for a wide window.
+    property <string> band: "h7l3 -5h-7zm14 0";
+    property <string> bands: root.band + root.band + root.band + root.band + root.band;
+    property <string> more-bands: root.bands + root.bands + root.bands + root.bands + root.bands;
+    out property <string> strip: "M0 5" + root.more-bands + root.more-bands + root.more-bands + root.more-bands + root.more-bands;
+    // Drawn like the digits.
+    out property <string> about: "M1.6 6L3.84 4.5L5.84 4.5L6.68 5.5L8.92 4L8.52 6.5L6.28 8L4.28 8L3.44 7L1.2 8.5ZM.88 10.5L3.12 9L5.12 9L5.96 10L8.2 8.5L7.8 11L5.56 12.5L3.56 12.5L2.72 11.5L.48 13Z";
+    out property <string> dash: "M2.52 6.5L10.52 6.5L10.04 9.5L2.04 9.5Z";
+}
+
+export component RacingFrame inherits Rectangle {
+    in property <bool> alarm;
+    in property <bool> open;
+    // The buttons of a closed panel leave less space.
+    property <length> cut: root.open ? 14px : 8px;
+    property <length> line: root.alarm ? 3px : 1px;
+    property <color> ink: root.alarm ? Theme.warn-ink : Theme.edge;
+    background: Theme.panel;
+    border-width: root.line;
+    border-color: root.ink;
+
+    if root.open: Rectangle {
+        y: 35px;
+        height: 1px;
+        background: Theme.edge;
+    }
+    if root.alarm: Rectangle {
+        y: 0px;
+        height: 5px;
+        background: Theme.on-warn;
+        clip: true;
+        Path {
+            x: 0px;
+            width: 1760px;
+            height: 5px;
+            fit: preserve;
+            commands: Shapes.strip;
+            fill: Theme.warn;
+        }
+    }
+    // Only the corner is a path, so that the ground stays cheap to draw.
+    Rectangle {
+        x: root.width - self.width;
+        y: root.height - self.height;
+        width: 28px;
+        height: 28px;
+        clip: true;
+        Path {
+            width: 28px;
+            height: 28px;
+            fit: preserve;
+            commands: "M 28 \{28 - root.cut / 1px} L 28 28 L \{28 - root.cut / 1px} 28 Z";
+            fill: Theme.window;
+        }
+        Path {
+            // Whole numbers put the line on the centres of the pixels.
+            property <float> middle: root.cut / 1px == 14 ? (root.alarm ? 12 : 13) : (root.alarm ? 18 : 19);
+            width: 28px;
+            height: 28px;
+            fit: preserve;
+            commands: "M 29 \{self.middle - 1} L \{self.middle - 1} 29";
+            stroke: root.ink;
+            stroke-width: root.line;
+        }
+        if root.open: Path {
+            property <float> end: 27 - root.line / 1px;
+            // Both coordinates of the points on the outer line.
+            property <float> sum: root.alarm ? 35 : 37;
+            width: 28px;
+            height: 28px;
+            fit: preserve;
+            commands: "M \{self.end} \{self.sum - self.end} L \{self.sum - self.end} \{self.end} M \{self.end} \{self.sum - 4 - self.end} L \{self.sum - 4 - self.end} \{self.end}";
+            stroke: Theme.text3;
+            stroke-width: 1px;
+        }
+    }
+}
+
+// Surface with a slanted right end. Only the end is a path: the edges of a rectangle are sharp
+// at every place.
+component Badge inherits Rectangle {
+    in property <color> ground;
+    in property <length> slant;
+    Rectangle {
+        x: 0px;
+        width: root.width - root.slant;
+        background: root.ground;
+    }
+    Path {
+        x: root.width - self.width;
+        width: root.slant + 2px;
+        height: root.height;
+        fit: preserve;
+        commands: "M 0 0 L \{root.slant / 1px + 2} 0 L 2 \{root.height / 1px} L 0 \{root.height / 1px} Z";
+        fill: root.ground;
+    }
+}
+
+export component RacingTitle inherits Rectangle {
+    in property <string> name;
+    in property <bool> alarm;
+    width: name-text.preferred-width + 34px;
+    // Keeps the strip of a warning away.
+    if root.alarm: Badge {
+        x: 0px;
+        y: 0px;
+        width: root.width + 4px;
+        height: 6px;
+        slant: 2px;
+        ground: Theme.panel;
+    }
+    Badge {
+        width: root.width;
+        height: root.height;
+        slant: 12px;
+        ground: root.alarm ? Theme.warn : Theme.badge;
+    }
+    name-text := Text {
+        x: 14px;
+        // The slanted last letter needs more than its own width.
+        width: self.preferred-width + 6px;
+        text: root.name;
+        color: root.alarm ? Theme.on-warn : Theme.on-badge;
+        font-size: 16px;
+        font-weight: 700;
+        font-italic: true;
+        vertical-alignment: center;
+    }
+}
+
+export component RacingBrand inherits Rectangle {
+    width: name-text.preferred-width + 44px;
+    // Ends above the panels, whose badges have the same colour.
+    Badge {
+        y: 0px;
+        width: root.width;
+        height: 31px;
+        slant: 11px;
+        ground: Theme.badge;
+    }
+    name-text := Text {
+        x: 16px;
+        y: 0px;
+        height: 33px;
+        width: self.preferred-width + 6px;
+        text: "Temp Monitor";
+        color: Theme.on-badge;
+        font-size: 17px;
+        font-weight: 700;
+        font-italic: true;
+        vertical-alignment: center;
+    }
+}
+
+// Number in drawn digits. `unit-height` is the height of one unit of the drawing.
+component Drawn inherits Rectangle {
+    in property <string> commands;
+    in property <float> units;
+    in property <length> scale;
+    in property <color> ink;
+    width: root.units * root.scale;
+    height: 18 * root.scale;
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.units;
+        viewbox-height: 18;
+        fit: fill;
+        fill-rule: evenodd;
+        commands: root.commands;
+        fill: root.ink;
+    }
+}
+
+// Main value with its unit at the top. On a warning it stands inverted on the warning colour.
+export component RacingMain inherits Rectangle {
+    in property <Reading> reading;
+    in property <bool> estimated;
+    in property <bool> small;
+    in property <length> room;
+    property <bool> drawn: !root.reading.missing && root.reading.shape != "";
+    property <bool> inverted: root.reading.alarm && !root.reading.missing;
+    property <length> line: root.small ? 32px : 58px;
+    // Height of one unit of the digits.
+    property <length> full: root.small ? 1.5px : root.inverted ? 2.75px : 3px;
+    // What stands next to the number takes up to 34 px.
+    property <length> scale: root.small ? root.full
+        : clamp((root.room - 34px) / max(10, root.reading.shape-width + (root.estimated ? 9.6 : 0)), 1.5px, root.full);
+    property <bool> shrunk: root.scale < root.full;
+    property <length> foot: root.small ? 28px : !root.inverted ? 52px : root.shrunk ? 47px : 50px;
+    property <length> top: root.foot - 16 * root.scale;
+    property <length> number-x: root.estimated ? 9.6 * root.scale : 0px;
+    property <length> number-width: root.drawn ? root.reading.shape-width * root.scale : words.preferred-width;
+    property <length> unit-size: root.small ? 13px : 18px;
+    property <color> ink: root.inverted ? Theme.on-warn : Theme.text;
+
+    height: root.line + (root.estimated && !root.reading.missing ? 18px : 0px);
+    width: root.reading.missing ? missing.preferred-width
+        : root.number-x + root.number-width + (root.drawn && root.reading.unit != "" ? unit.preferred-width + 3px : 0px);
+    accessible-role: text;
+    accessible-label: root.reading.number + " " + root.reading.unit;
+
+    // Reaches into the margin of the panel, so that the number stays in line with the rest.
+    if root.inverted: Badge {
+        x: -8px;
+        y: root.small ? 1px : 2px;
+        width: root.width + 18px;
+        height: root.small ? 31px : 55px;
+        slant: root.small ? 9px : root.shrunk ? 20px : 16px;
+        ground: Theme.warn;
+    }
+    if root.estimated && root.drawn: Drawn {
+        x: 0px;
+        y: root.top;
+        commands: Shapes.about;
+        units: 9;
+        scale: root.scale;
+        ink: root.inverted ? Theme.on-warn : Theme.text2;
+    }
+    if root.drawn: Drawn {
+        x: root.number-x;
+        y: root.top;
+        commands: root.reading.shape;
+        units: root.reading.shape-width;
+        scale: root.scale;
+        ink: root.ink;
+    }
+    unit := Text {
+        visible: root.drawn;
+        x: root.number-x + root.number-width + 3px;
+        // Capital letters start at the top of the digits, and end above the values at the right.
+        y: min(root.top, 6px) - 0.19 * root.unit-size;
+        text: root.reading.unit;
+        color: root.inverted ? Theme.on-warn : Theme.text2;
+        font-family: Theme.figures;
+        font-size: root.unit-size;
+        font-weight: 700;
+    }
+    words := Amount {
+        visible: !root.drawn && !root.reading.missing;
+        x: root.number-x;
+        y: (root.line - self.height) / 2;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        number: root.reading.number;
+        unit: root.reading.unit;
+        size: root.small ? 24px : 40px;
+        unit-size: root.unit-size;
+        weight: 700;
+        color: root.ink;
+        unit-color: root.inverted ? Theme.on-warn : Theme.text2;
+    }
+
+    // Two dashes in the place of the digits. Never a number.
+    if root.reading.missing && !root.small: Drawn {
+        x: 0px;
+        y: 4px;
+        commands: Shapes.dash;
+        units: 12;
+        scale: 2.5px;
+        ink: Theme.base;
+    }
+    if root.reading.missing && !root.small: Drawn {
+        x: 29px;
+        y: 4px;
+        commands: Shapes.dash;
+        units: 12;
+        scale: 2.5px;
+        ink: Theme.base;
+    }
+    missing := Text {
+        visible: root.reading.missing;
+        x: 0px;
+        y: root.small ? 8px : 39px;
+        text: Words.not-available;
+        color: Theme.text3;
+        font-size: root.small ? 13px : 14px;
+    }
+
+    if root.estimated && !root.reading.missing: Rectangle {
+        x: 0px;
+        y: 60px;
+        width: caption.preferred-width + 18px;
+        height: 16px;
+        Path {
+            width: parent.width;
+            height: 16px;
+            fit: preserve;
+            commands: "M 3 .5 L \{parent.width / 1px - 0.5} .5 L \{parent.width / 1px - 3} 15.5 L .5 15.5 Z";
+            stroke: Theme.trace;
+            stroke-width: 1px;
+            stroke-dash-array: [4px, 3px];
+        }
+        caption := Text {
+            text: Words.estimated;
+            color: Theme.text2;
+            font-size: 12px;
+        }
+    }
+}
+
+// Value next to the main one. Its label stands on the same line as the digits of the main value.
+export component RacingSide inherits Rectangle {
+    in property <Side> side;
+    property <Reading> reading: Live.readings[root.side.reading];
+    property <bool> drawn: !root.reading.missing && root.reading.shape != "";
+    property <length> scale: 1.125px;
+    property <color> ink: root.reading.alarm ? Theme.warn-ink : Theme.text;
+    property <float> units: root.reading.missing ? 12 : root.reading.shape-width;
+    property <length> number-width: root.reading.missing || root.drawn ? root.units * root.scale : words.preferred-width;
+    property <length> unit-width: root.drawn && root.reading.unit != "" ? unit.preferred-width + 2px : 0px;
+
+    height: 58px;
+    // A long label must not push the main value away.
+    width: max(root.number-width + root.unit-width, min(label.preferred-width, 64px));
+    accessible-role: text;
+    accessible-label: root.side.label + " " + root.reading.number + " " + root.reading.unit;
+
+    if root.reading.missing || root.drawn: Drawn {
+        x: root.width - root.unit-width - self.width;
+        y: 20px;
+        commands: root.reading.missing ? Shapes.dash : root.reading.shape;
+        units: root.units;
+        scale: root.scale;
+        ink: root.reading.missing ? Theme.text3 : root.ink;
+    }
+    words := Text {
+        visible: !root.drawn && !root.reading.missing;
+        x: root.width - self.width;
+        y: 18px;
+        text: root.reading.number;
+        color: root.ink;
+        font-size: 15px;
+        font-weight: 600;
+    }
+    unit := Text {
+        visible: root.drawn;
+        x: root.width - self.width;
+        y: 20px - 0.19 * 12px;
+        text: root.reading.unit;
+        color: root.reading.alarm ? Theme.warn-ink : Theme.text2;
+        font-family: Theme.figures;
+        font-size: 12px;
+        font-weight: 700;
+    }
+    label := Text {
+        x: 0px;
+        y: 41px;
+        width: root.width;
+        height: 15px;
+        text: root.side.label;
+        color: Theme.text3;
+        font-size: 12px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// Some of the 30 segments, from one gap to another.
+component Segments inherits Rectangle {
+    in property <int> from;
+    in property <int> to;
+    in property <length> pitch;
+    in property <color> ink;
+    in property <bool> striped;
+    property <int> count: max(0, root.to - root.from);
+    property <int> length: root.count <= 10 ? 0 : root.count <= 20 ? 1 : 2;
+    x: root.from * root.pitch;
+    // Rounded to whole pixels, it must not reach the next segment.
+    width: max(0px, root.count * root.pitch - 0.5px);
+    clip: true;
+    Path {
+        x: 0px;
+        width: self.viewbox-width * root.pitch;
+        height: root.height;
+        viewbox-width: 10 * (root.length + 1);
+        viewbox-height: 14;
+        fit: fill;
+        commands: root.striped ? Shapes.stripes[root.length] : Shapes.segments[root.length];
+        fill: root.ink;
+    }
+}
+
+// Below the main value.
+component SegmentTrack inherits Rectangle {
+    in property <Reading> reading;
+    property <bool> tolerance: root.reading.limit-b >= 0;
+    property <length> pitch: root.width / 30;
+    // Segments below the limit, up to the value and up to the maximum. A value on one side of
+    // the limit never lights up a segment on the other side.
+    property <int> safe: root.reading.limit-a >= 0 && !root.tolerance ? min(29, round(root.reading.limit-a * 30)) : 30;
+    property <int> lit: root.tolerance ? 0
+        : root.reading.alarm ? max(min(30, root.safe + 1), ceil(root.reading.position * 30))
+        : min(root.safe, round(root.reading.position * 30));
+    property <int> peak: root.reading.end >= root.reading.limit-a && root.safe < 30
+        ? max(root.safe + 1, ceil(root.reading.end * 30))
+        : min(root.safe, round(root.reading.end * 30));
+
+    if root.reading.missing: Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: 30;
+        viewbox-height: 14;
+        fit: fill;
+        commands: Shapes.segments[2];
+        stroke: Theme.base;
+        stroke-width: 1px;
+    }
+    if !root.reading.missing: Segments {
+        to: min(root.lit, root.safe);
+        pitch: root.pitch;
+        ink: Theme.trace;
+    }
+    if !root.reading.missing: Segments {
+        from: min(root.lit, root.safe);
+        to: root.safe;
+        pitch: root.pitch;
+        ink: Theme.base;
+    }
+    if !root.reading.missing && root.lit > root.safe: Segments {
+        from: root.safe;
+        to: root.lit;
+        pitch: root.pitch;
+        ink: Theme.warn-ink;
+    }
+    if !root.reading.missing && root.safe < 30: Segments {
+        from: max(root.lit, root.safe);
+        to: 30;
+        pitch: root.pitch;
+        ink: Theme.hatch;
+    }
+    if !root.reading.missing && root.safe < 30: Segments {
+        from: max(root.lit, root.safe);
+        to: 30;
+        pitch: root.pitch;
+        ink: Theme.warn;
+        striped: true;
+    }
+    // At the end of the lit segments the maximum is the value itself.
+    if !root.reading.missing && root.reading.has-scale && !root.tolerance && root.peak > root.lit: Segments {
+        from: root.peak - 1;
+        to: root.peak;
+        pitch: root.pitch;
+        ink: Theme.limit;
+    }
+    if root.tolerance: Rectangle {
+        x: root.width * root.reading.limit-a - 1px;
+        width: 2px;
+        background: Theme.limit;
+    }
+    if root.tolerance: Rectangle {
+        x: root.width * root.reading.limit-b - 1px;
+        width: 2px;
+        background: Theme.limit;
+    }
+    if root.tolerance && !root.reading.missing: Rectangle {
+        x: root.width * root.reading.position - 3px;
+        width: 6px;
+        background: root.reading.alarm ? Theme.warn-ink : Theme.trace;
+    }
+}
+
+// In a list and in the head of a closed panel.
+component BarTrack inherits Rectangle {
+    in property <Reading> reading;
+    in property <length> mark;
+    property <bool> tolerance: root.reading.limit-b >= 0;
+    // In a list a line follows directly below.
+    property <length> bar: root.height > 6px ? 6px : 4px;
+    property <length> bar-y: root.height > 6px ? 1px : 0px;
+    property <length> value-x: root.width * root.reading.position;
+    property <length> peak-x: root.width * root.reading.end;
+    property <color> ink: root.reading.alarm ? Theme.warn-ink : Theme.trace;
+
+    if root.reading.missing: Path {
+        y: root.bar-y;
+        width: root.width;
+        height: root.bar;
+        fit: preserve;
+        commands: "M 0 \{root.bar / 2px} L \{root.width / 1px} \{root.bar / 2px}";
+        stroke: Theme.base;
+        stroke-width: 2px;
+        stroke-dash-array: [4px, 3px];
+    }
+    if !root.reading.missing: Rectangle {
+        y: root.bar-y;
+        height: root.bar;
+        background: Theme.base;
+    }
+    // Beyond the limits.
+    if !root.reading.missing && root.reading.limit-a >= 0: Rectangle {
+        x: root.tolerance ? 0px : root.width * root.reading.limit-a;
+        y: root.bar-y;
+        width: root.tolerance ? root.width * root.reading.limit-a : root.width - self.x;
+        height: root.bar;
+        background: Theme.warn;
+    }
+    if !root.reading.missing && root.tolerance: Rectangle {
+        x: root.width * root.reading.limit-b;
+        y: root.bar-y;
+        width: root.width - self.x;
+        height: root.bar;
+        background: Theme.warn;
+    }
+    // A long bar moves behind an opening. Its outline changes only with the size.
+    if !root.reading.missing && !root.tolerance: Rectangle {
+        x: 0px;
+        y: root.bar-y;
+        width: root.value-x;
+        height: root.bar;
+        clip: true;
+        Path {
+            x: root.value-x - root.width;
+            width: root.width;
+            height: root.bar;
+            fit: preserve;
+            commands: "M 0 0 L \{root.width / 1px} 0 L \{(root.width - root.bar / 2) / 1px} \{root.bar / 1px} L 0 \{root.bar / 1px} Z";
+            fill: root.ink;
+        }
+    }
+    if !root.reading.missing && root.reading.has-scale && !root.tolerance && root.peak-x > root.value-x + 3px: Rectangle {
+        x: root.peak-x - 2px;
+        y: root.bar-y;
+        width: 2px;
+        height: root.bar;
+        background: Theme.limit;
+    }
+    if !root.reading.missing && root.tolerance: Rectangle {
+        x: root.value-x - self.width / 2;
+        y: root.bar-y;
+        width: root.mark + 1px;
+        height: root.bar;
+        background: root.ink;
+    }
+}
+
+export component RacingTrack inherits Rectangle {
+    in property <Reading> reading;
+    in property <length> mark: 4px;
+    in property <length> alarm-mark: self.mark;
+    if root.height >= 12px: SegmentTrack {
+        reading: root.reading;
+    }
+    if root.height < 12px: BarTrack {
+        reading: root.reading;
+        mark: root.reading.alarm ? root.alarm-mark : root.mark;
+    }
+}
+
+export component RacingPlot inherits Rectangle {
+    in property <Curve> curve;
+    in property <length> note-size: 12px;
+    background: Theme.field;
+    // The line is thick and must not leave the field at the top.
+    Rectangle {
+        y: 2px;
+        height: root.height - 3px;
+        // The words for missing data would cover only a part of it in a low field.
+        if !Live.traces[root.curve.trace].missing || root.height > 40px: Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 59;
+            viewbox-height: 100;
+            fit: fill;
+            commands: Live.traces[root.curve.trace].area;
+            fill: Theme.fill;
+        }
+        CurveLines {
+            width: parent.width;
+            height: parent.height;
+            curve: root.curve;
+            note-size: root.note-size;
+            thickness: 2px;
+            dot: false;
+            ground: Theme.field;
+        }
+    }
+}

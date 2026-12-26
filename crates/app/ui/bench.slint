@@ -1,0 +1,428 @@
+import { Theme, Words, Live, Reading, Curve, Side } from "model.slint";
+import { Amount, CurveLines } from "parts.slint";
+
+// The bench design: displays of a measuring instrument with pointer and scale.
+
+// Lines of a path stay sharp only on whole pixels of the screen. Slint puts rectangles there by
+// itself, but not paths, and columns of panels start at any fraction.
+component SharpPath inherits Path {
+    // Place of the parent on the screen, and place in the parent.
+    in property <Point> ground;
+    in property <length> left;
+    in property <length> top;
+    out property <length> line: max(1, round(1px / 1phx)) * 1phx;
+    pure function whole(place: length) -> length {
+        return round(place / 1phx) * 1phx;
+    }
+    // Middle of a line that starts here, as number for the commands.
+    pure public function middle(place: length) -> float {
+        return (root.whole(place) + root.line / 2) / 1px;
+    }
+    x: root.whole(root.ground.x + root.left) - root.ground.x;
+    y: root.whole(root.ground.y + root.top) - root.ground.y;
+    // Commands in pixels, without scaling.
+    fit: preserve;
+    stroke-width: root.line;
+}
+
+export component BenchFrame inherits Rectangle {
+    in property <bool> alarm;
+    in property <bool> open;
+    property <length> line: root.alarm ? 2px : 1px;
+    border-radius: 3px;
+    background: Theme.panel;
+    // The outline stands above the head band, because that fills the corners.
+    Rectangle {
+        y: 0px;
+        height: root.open ? 36px : root.height;
+        border-top-left-radius: 3px;
+        border-top-right-radius: 3px;
+        border-bottom-left-radius: root.open ? 0px : 3px;
+        border-bottom-right-radius: root.open ? 0px : 3px;
+        background: Theme.head;
+    }
+    if root.open: Rectangle {
+        y: 35px;
+        height: 1px;
+        background: Theme.edge;
+    }
+    // Grip in the corner.
+    if root.open: Path {
+        x: root.width - 13px;
+        y: root.height - 13px;
+        width: 10px;
+        height: 10px;
+        fit: preserve;
+        commands: "M 0 9.5 L 9.5 0 M 5 9.5 L 9.5 5";
+        stroke: Theme.text3;
+        stroke-width: 1px;
+    }
+    Rectangle {
+        border-radius: 3px;
+        border-width: root.line;
+        border-color: root.alarm ? Theme.warn-ink : Theme.edge;
+    }
+}
+
+export component BenchTitle inherits HorizontalLayout {
+    in property <string> name;
+    in property <bool> alarm;
+    padding-left: 14px;
+    Text {
+        text: root.name;
+        color: Theme.text;
+        font-size: 15px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+export component BenchBrand inherits HorizontalLayout {
+    padding-left: 14px;
+    Text {
+        text: "Temp Monitor";
+        color: Theme.text;
+        font-size: 15px;
+        font-weight: 600;
+        vertical-alignment: center;
+    }
+}
+
+// Outline of whatever has no measured value.
+component Dashes inherits SharpPath {
+    in property <color> ink: Theme.text3;
+    property <float> start: root.middle(0px);
+    property <float> right: root.middle(root.width - root.line);
+    property <float> bottom: root.middle(root.height - root.line);
+    commands: "M \{root.start} \{root.start} H \{root.right} V \{root.bottom} H \{root.start} Z";
+    stroke: root.ink;
+    stroke-dash-array: [3px, 3px];
+}
+
+// Ground of a value.
+component Display inherits Rectangle {
+    in property <bool> alarm;
+    in property <bool> missing;
+    border-radius: 2px;
+    border-width: root.missing ? 0px : 1px;
+    border-color: Theme.edge;
+    background: root.alarm ? Theme.warn : Theme.field;
+    if root.missing: Dashes {
+        ground: root.absolute-position;
+        width: root.width;
+        height: root.height;
+    }
+}
+
+export component BenchMain inherits Rectangle {
+    in property <Reading> reading;
+    in property <bool> estimated;
+    in property <bool> small;
+    in property <length> room;
+    property <bool> missing: root.reading.missing;
+    property <bool> alarm: root.reading.alarm && !root.missing;
+    property <bool> guessed: root.estimated && !root.missing;
+    // What stands next to the number takes up to 42 px.
+    property <length> size: root.small ? 24px
+        : clamp((root.room - 42px - (root.guessed ? 24px : 0px)) / max(0.5, root.reading.room), 24px, 42px);
+    property <length> unit-size: root.small ? 13px : 19px;
+    // Distance of the baseline from the top, the same as in the fields next to this one.
+    property <length> baseline: root.small ? 25px : 50px;
+    property <length> pad: root.small ? 7px : 8px;
+    property <color> ink: root.alarm ? Theme.on-warn : Theme.text;
+    property <color> quiet: root.alarm ? Theme.on-warn : Theme.text2;
+    property <length> value-width: root.missing ? missing-text.width
+        : amount.preferred-width + (root.guessed ? 24px : 0px);
+
+    height: root.small ? 32px : 58px;
+    width: ceil((2 * root.pad + max(root.value-width,
+        root.guessed ? min(label.preferred-width, 80px) + 8px + tag.width : 0px)) / 1px) * 1px;
+
+    Display {
+        alarm: root.alarm;
+        missing: root.missing;
+    }
+    label := Text {
+        visible: !root.small;
+        x: root.pad;
+        y: 3px;
+        width: root.width - 2 * root.pad - (root.guessed ? tag.width + 8px : 0px);
+        height: 14px;
+        text: root.reading.label;
+        color: root.quiet;
+        font-size: 11px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    tag := Rectangle {
+        visible: root.guessed;
+        x: root.width - root.pad - self.width;
+        y: 4px;
+        width: tag-text.preferred-width + 8px;
+        height: 13px;
+        Dashes {
+            ground: tag.absolute-position;
+            width: parent.width;
+            height: parent.height;
+        }
+        tag-text := Text {
+            text: Words.estimated;
+            color: Theme.text2;
+            font-size: 10px;
+        }
+    }
+    missing-text := Text {
+        visible: root.missing;
+        x: root.pad;
+        y: root.small ? 0px : 19px;
+        // Two lines, so that the field gets no wider than with a value.
+        width: root.small ? self.preferred-width : 68px;
+        height: root.small ? 32px : 34px;
+        wrap: root.small ? no-wrap : word-wrap;
+        text: Words.not-available;
+        color: Theme.text3;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
+    if root.guessed: Text {
+        x: root.pad;
+        y: root.baseline - 30px * Theme.figure-baseline - 1px;
+        text: "≈";
+        color: Theme.text2;
+        font-family: Theme.figures;
+        font-size: 30px;
+    }
+    amount := Amount {
+        visible: !root.missing;
+        // The room for the widest digits is seldom full. This puts the number below its label.
+        x: root.pad + (root.guessed ? 24px : 0px) - (root.small ? 1px : 3px);
+        y: root.baseline - root.size * Theme.figure-baseline;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        number: root.reading.number;
+        unit: root.reading.unit;
+        size: root.size;
+        unit-size: root.unit-size;
+        gap: root.small ? 2px : 3px;
+        weight: Theme.figure-weight;
+        room: root.reading.room;
+        color: root.ink;
+        unit-color: root.quiet;
+    }
+}
+
+export component BenchSide inherits Rectangle {
+    in property <Side> side;
+    property <Reading> reading: Live.readings[root.side.reading];
+    property <bool> alarm: root.reading.alarm && !root.reading.missing;
+
+    height: 58px;
+    // Long labels get their room if there is some. The number always has it.
+    min-width: 10px + max(amount.preferred-width, 30px);
+    preferred-width: 10px + max(amount.preferred-width, min(label.preferred-width, 58px), 30px);
+    horizontal-stretch: 1;
+
+    Display {
+        alarm: root.alarm;
+        missing: root.reading.missing;
+    }
+    label := Text {
+        x: 5px;
+        y: 3px;
+        width: root.width - 10px;
+        height: 14px;
+        text: root.side.label;
+        color: root.alarm ? Theme.on-warn : Theme.text2;
+        font-size: 11px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    amount := Amount {
+        x: root.reading.missing ? 5px : 3px;
+        y: 50px - 20px * Theme.figure-baseline;
+        width: self.preferred-width;
+        height: self.preferred-height;
+        number: root.reading.missing ? "–" : root.reading.number;
+        unit: root.reading.missing ? "" : root.reading.unit;
+        size: 20px;
+        unit-size: 12px;
+        weight: Theme.figure-weight;
+        room: root.reading.missing ? 0 : root.reading.room;
+        color: root.alarm ? Theme.on-warn : root.reading.missing ? Theme.text3 : Theme.text;
+        unit-color: root.alarm ? Theme.on-warn : Theme.text2;
+    }
+}
+
+// Vertical stripes. One dashed line that is as thick as the area is high.
+component Stripes inherits Rectangle {
+    in property <color> ink: Theme.warn;
+    background: Theme.hatch;
+    SharpPath {
+        ground: root.absolute-position;
+        width: root.width;
+        height: root.height;
+        commands: "M 0 \{root.height / 2px} H \{root.width / 1px}";
+        stroke: root.ink;
+        stroke-width: root.height;
+        stroke-dash-array: [2px, 3px];
+    }
+}
+
+export component BenchTrack inherits Rectangle {
+    in property <Reading> reading;
+    in property <length> mark: 4px;
+    in property <length> alarm-mark: self.mark;
+    property <bool> large: root.height >= 12px;
+    // Trough with an outline of 1 px. In a list it leaves a gap to the line below the row.
+    property <length> trough-y: root.large ? 5px : floor((root.height - root.trough-height) / 2px) * 1px;
+    property <length> trough-height: root.height >= 8px ? 6px : 4px;
+    // The scale inside of the outline, in whole pixels, so that all edges stay sharp.
+    property <length> room: root.width - 2px;
+    property <length> now: 1px + round(root.room * root.reading.position / 1px) * 1px;
+    property <length> low: 1px + round(root.room * root.reading.start / 1px) * 1px;
+    property <length> high: 1px + round(root.room * root.reading.end / 1px) * 1px;
+    property <length> limit-a: 1px + round(root.room * root.reading.limit-a / 1px) * 1px;
+    property <length> limit-b: 1px + round(root.room * root.reading.limit-b / 1px) * 1px;
+    // Two limits are a tolerance around the middle.
+    property <bool> centred: root.reading.limit-a >= 0 && root.reading.limit-b >= 0;
+    property <color> ink: root.reading.alarm ? Theme.warn-ink : Theme.trace;
+
+    if root.large: SharpPath {
+        property <length> step: (root.width - self.line) / 10;
+        ground: root.absolute-position;
+        top: 11px;
+        width: root.width;
+        height: 3px;
+        commands: "M \{self.middle(0px)} 0 V 3 M \{self.middle(self.step)} 0 V 3 M \{self.middle(2 * self.step)} 0 V 3 M \{self.middle(3 * self.step)} 0 V 3 M \{self.middle(4 * self.step)} 0 V 3 M \{self.middle(5 * self.step)} 0 V 3 M \{self.middle(6 * self.step)} 0 V 3 M \{self.middle(7 * self.step)} 0 V 3 M \{self.middle(8 * self.step)} 0 V 3 M \{self.middle(9 * self.step)} 0 V 3 M \{self.middle(10 * self.step)} 0 V 3";
+        stroke: Theme.text3;
+    }
+    Rectangle {
+        y: root.trough-y;
+        height: root.trough-height;
+        background: Theme.field;
+        border-width: 1px;
+        border-color: Theme.edge;
+    }
+    if root.reading.missing: SharpPath {
+        ground: root.absolute-position;
+        left: 1px;
+        top: root.trough-y + 1px;
+        width: root.room;
+        height: root.trough-height - 2px;
+        commands: "M 0 \{self.height / 2px} H \{self.width / 1px}";
+        stroke: Theme.base;
+        stroke-width: self.height;
+        stroke-dash-array: [3px, 3px];
+    }
+    if !root.reading.missing && root.centred: Stripes {
+        x: 1px;
+        y: root.trough-y + 1px;
+        width: max(0px, root.limit-a - 1px);
+        height: root.trough-height - 2px;
+    }
+    if !root.reading.missing && root.reading.limit-a >= 0: Stripes {
+        x: root.centred ? root.limit-b : root.limit-a;
+        y: root.trough-y + 1px;
+        width: max(0px, root.width - 1px - self.x);
+        height: root.trough-height - 2px;
+    }
+    if !root.reading.missing && !root.centred: Rectangle {
+        x: 1px;
+        y: root.trough-y + 1px;
+        width: root.now - 1px;
+        height: root.trough-height - 2px;
+        background: root.ink;
+    }
+    if root.reading.limit-a >= 0: Rectangle {
+        x: root.limit-a - (root.centred ? 1px : 0px);
+        y: root.trough-y;
+        width: root.large ? 2px : 1px;
+        height: root.trough-height;
+        background: Theme.limit;
+    }
+    if root.reading.limit-b >= 0: Rectangle {
+        x: root.limit-b;
+        y: root.trough-y;
+        width: root.large ? 2px : 1px;
+        height: root.trough-height;
+        background: Theme.limit;
+    }
+    // Lowest and highest value since start.
+    if !root.reading.missing && root.large: Rectangle {
+        x: max(0px, root.low - 2px);
+        y: 4px;
+        width: 2px;
+        height: 10px;
+        background: Theme.span;
+    }
+    if !root.reading.missing && !root.centred: Rectangle {
+        x: min(root.high, root.width - 2px);
+        y: root.large ? 4px : root.trough-y;
+        width: 2px;
+        height: root.large ? 10px : root.trough-height;
+        background: Theme.span;
+    }
+    if !root.reading.missing && root.large: SharpPath {
+        ground: root.absolute-position;
+        left: root.now - 5px;
+        width: 10px;
+        height: 5px;
+        commands: "M 0 0 H 10 L 5 5 Z";
+        fill: root.ink;
+    }
+    if !root.reading.missing && root.centred && !root.large: Rectangle {
+        // The gap at both sides keeps the mark apart from the stripes.
+        x: clamp(root.now - 2px, 0px, root.width - 5px);
+        y: root.trough-y + 1px;
+        width: 5px;
+        height: root.trough-height - 2px;
+        background: Theme.field;
+        Rectangle {
+            width: 3px;
+            height: root.trough-height;
+            background: root.ink;
+        }
+    }
+}
+
+export component BenchPlot inherits Rectangle {
+    in property <Curve> curve;
+    in property <length> note-size: 12px;
+    property <bool> missing: Live.traces[root.curve.trace].missing;
+    border-radius: 2px;
+    border-width: 1px;
+    border-color: Theme.edge;
+    background: Theme.field;
+    // Six columns of 10 s, and four rows. A low plot has only room for two.
+    SharpPath {
+        property <length> across: (root.width - 7px) / 6;
+        property <length> down: (root.height - self.line) / 4;
+        property <float> right: root.width / 1px - 1;
+        property <float> bottom: root.height / 1px - 1;
+        property <string> rows: root.height < 30px ? ""
+            : "M 1 \{self.middle(self.down)} H \{self.right} M 1 \{self.middle(3 * self.down)} H \{self.right}";
+        ground: root.absolute-position;
+        width: root.width;
+        height: root.height;
+        commands: self.rows + "M 1 \{self.middle(2 * self.down)} H \{self.right} M \{self.middle(3px + self.across)} 1 V \{self.bottom} M \{self.middle(3px + 2 * self.across)} 1 V \{self.bottom} M \{self.middle(3px + 3 * self.across)} 1 V \{self.bottom} M \{self.middle(3px + 4 * self.across)} 1 V \{self.bottom} M \{self.middle(3px + 5 * self.across)} 1 V \{self.bottom}";
+        stroke: Theme.grid;
+    }
+    // The words "no data" cover the grid up to the edge.
+    if root.missing && root.width >= 76px: Rectangle {
+        x: root.width - 5px;
+        width: 4px;
+        height: 16px;
+        background: Theme.field;
+    }
+    CurveLines {
+        // Next to a drive without value there may be no room for the words.
+        visible: !root.missing || root.width >= 76px;
+        x: 3px;
+        y: 3px;
+        width: root.width - 7px;
+        height: root.height - 6px;
+        curve: root.curve;
+        note-size: root.note-size;
+        ground: Theme.field;
+    }
+}

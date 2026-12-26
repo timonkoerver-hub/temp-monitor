@@ -21,7 +21,7 @@ use temp_sensors::sampler::Series;
 use crate::catalog::{Area, Catalog, Hardware};
 use crate::layout::{self, Arrangement, ColumnBox, PanelBox, Target};
 use crate::present::{self, Samples};
-use crate::settings::{self, Appearance, Placement, Settings};
+use crate::settings::{self, Appearance, Design, Placement, Settings, Tint};
 use crate::stress::{self, Run};
 use crate::stress_view::{self, Situation};
 use crate::texts::{Language, Texts, fill};
@@ -31,7 +31,7 @@ use crate::{
     Actions, Chip, Column, Drag, Live, MainWindow, Reading, Setting, Stress, StressFact,
     StressPart, Theme, Trace, Words,
 };
-use crate::{autostart, diagnosis, icon, system};
+use crate::{autostart, colours, diagnosis, icon, system};
 
 /// Room for three columns.
 const FIRST_SIZE: LogicalSize = LogicalSize::new(1000.0, 730.0);
@@ -202,6 +202,9 @@ impl App {
         on!(Actions, on_set_number, |app, key, value| app.set_number(&key, &value));
         on!(Actions, on_set_choice, |app, key, index| app.set_choice(&key, index));
         on!(Actions, on_press, |app, key| app.press(&key));
+        on!(Actions, on_pick_colour, |app, key, hue, saturation| {
+            app.pick_colour(&key, hue, saturation)
+        });
         on!(Stress, on_toggle, |app, part| app.toggle_stress(part as usize));
         on!(Stress, on_choose_drive, |app, index| {
             let drive = app.stress_letters().get(index as usize).copied();
@@ -298,17 +301,48 @@ impl App {
             let settings = self.settings.borrow();
             self.window.set_pinned(settings.pinned);
             self.window.global::<Drag>().set_locked(settings.locked);
-            self.window.global::<Theme>().set_appearance(match settings.appearance {
-                Appearance::Dark => crate::Appearance::Dark,
-                Appearance::Light => crate::Appearance::Light,
-                Appearance::System => crate::Appearance::System,
-            });
             self.controls.csv.store(settings.csv, Ordering::Relaxed);
             self.controls.overlay.store(settings.overlay, Ordering::Relaxed);
             self.base_load.store(settings.base_load, Ordering::Relaxed);
         }
+        self.show_design();
         self.rebuild();
         self.state_changed();
+    }
+
+    fn show_design(&self) {
+        let settings = self.settings.borrow();
+        let theme = self.window.global::<Theme>();
+        theme.set_appearance(match settings.appearance {
+            Appearance::Dark => crate::Appearance::Dark,
+            Appearance::Light => crate::Appearance::Light,
+            Appearance::System => crate::Appearance::System,
+        });
+        theme.set_design(match settings.design {
+            Design::Calm => crate::Design::Calm,
+            Design::Bench => crate::Design::Bench,
+            Design::Racing => crate::Design::Racing,
+        });
+        theme.set_dark(colours::colours(settings.design, false, settings.tints()));
+        theme.set_bright(colours::colours(settings.design, true, settings.tints()));
+        let corners = corners(settings.design);
+        self.window.window().with_winit_window(|native| native.set_corner_preference(corners));
+    }
+
+    /// Called for every move of the mouse on a colour wheel, so it changes nothing but colours.
+    fn pick_colour(&self, key: &str, hue: f32, saturation: f32) {
+        {
+            let mut settings = self.settings.borrow_mut();
+            let design = settings.design;
+            let tints = settings.colours.entry(design).or_default();
+            let tint = Some(Tint { hue, saturation });
+            match key {
+                "primary" => tints.primary = tint,
+                _ => tints.secondary = tint,
+            }
+        }
+        self.show_design();
+        self.rebuild_settings();
     }
 
     fn rebuild(&self) {
@@ -407,6 +441,11 @@ impl App {
                     _ => Appearance::System,
                 };
                 self.change(|settings| settings.appearance = appearance);
+            }
+            "design" => {
+                if let Some(design) = Design::ALL.get(index as usize) {
+                    self.change(|settings| settings.design = *design);
+                }
             }
             "language" => {
                 // The first entry stands for the language of Windows.
@@ -549,6 +588,7 @@ impl App {
         match key {
             "reset-min-max" => self.controls.reset_min_max.store(true, Ordering::Relaxed),
             "reset-layout" => self.change(Settings::reset_layout),
+            "original-colours" => self.change(|settings| settings.colours.remove(&settings.design)),
             "open-log" => {
                 system::open_folder(&system::log_folder());
             }
@@ -593,6 +633,11 @@ impl App {
     }
 
     #[cfg(test)]
+    pub fn replace_settings(&self, settings: Settings) {
+        self.change(|current| *current = settings);
+    }
+
+    #[cfg(test)]
     pub fn settings_copy(&self) -> Settings {
         self.settings.borrow().clone()
     }
@@ -633,7 +678,7 @@ impl App {
             let traces = view::curves(&catalog)
                 .map(|curve| {
                     let alarm = catalog.index(&curve.id).is_some_and(|i| readings[i].alarm);
-                    present::trace(curve, &samples, alarm)
+                    present::trace(curve, &samples, alarm, settings.design)
                 })
                 .collect();
             let alarms = Area::ALL.map(|area| {
@@ -713,10 +758,11 @@ impl App {
     /// runs, therefore this waits for it.
     fn prepare_native_window(&self) {
         let window = self.window.as_weak();
+        let corners = corners(self.settings.borrow().design);
         let prepare = async move {
             let Some(window) = window.upgrade() else { return };
             let Ok(native) = window.window().winit_window().await else { return };
-            native.set_corner_preference(CornerPreference::Round);
+            native.set_corner_preference(corners);
 
             // A monitor may be missing since the last start.
             let title_bar = PhysicalSize::new(
@@ -762,6 +808,15 @@ impl App {
             width: size.width,
             height: size.height,
         });
+    }
+}
+
+/// Corners of the window that fit those of the panels.
+fn corners(design: Design) -> CornerPreference {
+    match design {
+        Design::Calm => CornerPreference::Round,
+        Design::Bench => CornerPreference::RoundSmall,
+        Design::Racing => CornerPreference::DoNotRound,
     }
 }
 

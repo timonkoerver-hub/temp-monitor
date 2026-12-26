@@ -6,27 +6,89 @@ import { Palette } from "std-widgets.slint";
 
 export enum Appearance { dark, light, system }
 
-export global Theme {
-    in property <Appearance> appearance: Appearance.dark;
-    out property <bool> light: root.appearance == Appearance.light
-        || (root.appearance == Appearance.system && Palette.color-scheme == ColorScheme.light);
+export enum Design { calm, bench, racing }
 
-    out property <color> window: root.light ? #e9e9e9 : #1b1b1b;
-    out property <color> panel: root.light ? #ffffff : #262626;
-    out property <color> raised: root.light ? #efefef : #323232;
-    out property <color> text: root.light ? #1a1a1a : #f3f3f3;
-    out property <color> text2: root.light ? #454545 : #bdbdbd;
-    out property <color> text3: root.light ? #636363 : #9d9d9d;
-    out property <color> base: root.light ? #dcdcdc : #474747;
-    out property <color> span: root.light ? #8f8f8f : #8a8a8a;
-    out property <color> limit: root.light ? #1a1a1a : #e0e0e0;
-    out property <color> accent: root.light ? #005fb8 : #60cdff;
-    out property <color> on-accent: root.light ? #ffffff : #10242e;
-    out property <color> warn: root.light ? #9a4a00 : #ffb454;
-    out property <color> on-warn: root.light ? #ffffff : #1b1b1b;
+// Set by Rust, which keeps every ink readable on every surface.
+export struct Colours {
+    // Surfaces: window, panel, its head, displays inside of it, hovered or selected.
+    window: color,
+    panel: color,
+    head: color,
+    field: color,
+    raised: color,
+    // Outline of a panel, line, thin line between rows.
+    edge: color,
+    base: color,
+    grid: color,
+    text: color,
+    text2: color,
+    text3: color,
+    // Track: range since start, limit.
+    span: color,
+    limit: color,
+    // The primary colour as a surface of its own, and as curve, mark and switch.
+    badge: color,
+    on-badge: color,
+    accent: color,
+    on-accent: color,
+    trace: color,
+    // Area below a curve.
+    fill: color,
+    // Warning as a surface, and as text or line on a panel.
+    warn: color,
+    on-warn: color,
+    warn-ink: color,
+    // Second colour of the stripes beyond a limit.
+    hatch: color,
 }
 
-// Words that stand in the UI itself. Everything else arrives as finished text.
+export global Theme {
+    in property <Appearance> appearance: Appearance.dark;
+    in property <Design> design;
+    in property <Colours> dark;
+    in property <Colours> bright;
+    out property <bool> light: root.appearance == Appearance.light
+        || (root.appearance == Appearance.system && Palette.color-scheme == ColorScheme.light);
+    property <Colours> colours: root.light ? root.bright : root.dark;
+
+    out property <color> window: root.colours.window;
+    out property <color> panel: root.colours.panel;
+    out property <color> head: root.colours.head;
+    out property <color> field: root.colours.field;
+    out property <color> raised: root.colours.raised;
+    out property <color> edge: root.colours.edge;
+    out property <color> base: root.colours.base;
+    out property <color> grid: root.colours.grid;
+    out property <color> text: root.colours.text;
+    out property <color> text2: root.colours.text2;
+    out property <color> text3: root.colours.text3;
+    out property <color> span: root.colours.span;
+    out property <color> limit: root.colours.limit;
+    out property <color> badge: root.colours.badge;
+    out property <color> on-badge: root.colours.on-badge;
+    out property <color> accent: root.colours.accent;
+    out property <color> on-accent: root.colours.on-accent;
+    out property <color> trace: root.colours.trace;
+    out property <color> fill: root.colours.fill;
+    out property <color> warn: root.colours.warn;
+    out property <color> on-warn: root.colours.on-warn;
+    out property <color> warn-ink: root.colours.warn-ink;
+    out property <color> hatch: root.colours.hatch;
+
+    // Factor for all rounded corners.
+    out property <float> roundness: root.design == Design.calm ? 1 : root.design == Design.bench ? 0.35 : 0;
+    // Buttons with an outline and lines between the rows of a list.
+    out property <bool> ruled: root.design != Design.calm;
+
+    // Font for digits. Words of a language that it lacks keep the font of the language.
+    out property <string> figures: root.design == Design.calm ? "Segoe UI" : "Bahnschrift";
+    out property <string> font: Words.font == "Segoe UI" ? root.figures : Words.font;
+    out property <int> figure-weight: root.design == Design.calm ? 400 : 600;
+    // Height of a line and place of the baseline in it, in parts of the font size.
+    out property <float> figure-line: root.design == Design.calm ? 1.33 : 1.2;
+    out property <float> figure-baseline: root.design == Design.calm ? 1.079 : 0.894;
+}
+
 export global Words {
     in property <string> font: "Segoe UI";
     in property <string> now;
@@ -68,11 +130,20 @@ export struct Reading {
     limit-b: float,
     // Sentence below the scale: distance to the threshold or warning.
     remark: string,
+    // Not for racing: width that the number needs at most, in parts of the font size. The font
+    // of the bench has a narrow 1, and the unit behind the number must not move.
+    room: float,
+    // Only for racing: the number as an outline, 16 units high from the top to the baseline,
+    // and its width in the same units. Empty for words.
+    shape: string,
+    shape-width: float,
 }
 
 // One history curve. Coordinates: x 0 to 59, y 0 (top) to 100.
 export struct Trace {
     commands: string,
+    // Only for racing: the area between curve and bottom.
+    area: string,
     has-end: bool,
     end-x: float,
     end-y: float,
@@ -158,7 +229,7 @@ export struct Column {
     weight: float,
 }
 
-export enum SettingKind { heading, text, switch, checks, number, button, choice }
+export enum SettingKind { heading, text, switch, checks, number, button, choice, wheels }
 
 export struct Setting {
     kind: SettingKind,
@@ -169,10 +240,15 @@ export struct Setting {
     enabled: bool,
     value: string,
     unit: string,
-    // Second check box in the same line.
+    // Place on the colour wheel: degrees, and 0 to 1.
+    hue: float,
+    saturation: float,
+    // Second check box or colour wheel in the same line.
     second-key: string,
     second-label: string,
     second-on: bool,
+    second-hue: float,
+    second-saturation: float,
     options: [string],
     selected: int,
 }
@@ -247,6 +323,7 @@ export global Actions {
     callback set-number(key: string, value: string);
     callback set-choice(key: string, index: int);
     callback press(key: string);
+    callback pick-colour(key: string, hue: float, saturation: float);
 
     // Keyboard alternative to dragging: columns and places to move.
     callback nudge(panel: int, columns: int, places: int);

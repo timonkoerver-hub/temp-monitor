@@ -9,20 +9,22 @@ use std::sync::atomic::AtomicU32;
 use std::time::Duration;
 
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
-use slint::platform::{Platform, PointerEventButton, WindowAdapter, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, PlatformError, Rgb8Pixel};
+use slint::platform::{Key, Platform, PointerEventButton, WindowAdapter, WindowEvent};
+use slint::{
+    ComponentHandle, LogicalPosition, Model, PhysicalSize, PlatformError, Rgb8Pixel, SharedString,
+};
 use temp_sensors::model::{Channel, Monitor, Unit};
 use temp_sensors::monitors::{board, cpu, gpu, psu, ssd};
 use temp_sensors::sampler::Series;
 
 use crate::app::{App, Setup};
 use crate::catalog::{Area, Catalog, Hardware, Kind};
-use crate::settings::{Appearance, Settings};
+use crate::settings::{Appearance, Design, Settings, Tint, Tints};
 use crate::stress::{Ending, PartReport, Report, Run, State};
 use crate::texts::Language;
 use crate::view::Status;
 use crate::worker::Controls;
-use crate::{Actions, Drag, Stress};
+use crate::{Actions, Drag, Stress, Theme};
 
 struct Headless(Rc<MinimalSoftwareWindow>);
 
@@ -130,6 +132,12 @@ impl Stage {
     fn click(&self, x: f32, y: f32) {
         self.press(x, y);
         self.release(x, y);
+    }
+
+    fn key(&self, key: Key) {
+        let text: SharedString = char::from(key).into();
+        self.event(WindowEvent::KeyPressed { text: text.clone() });
+        self.event(WindowEvent::KeyReleased { text });
     }
 
     fn drag(&self, from: (f32, f32), to: (f32, f32)) {
@@ -363,10 +371,9 @@ fn pictures_of_all_states() {
     assert_eq!(stage.app.warning(), None);
 
     stage.app.sampled(series(&channels, normal));
-    for (tab, name) in ["allgemein", "hauptfenster", "cpu", "gpu", "ssd", "board", "psu", "ueber"]
-        .iter()
-        .enumerate()
-    {
+    let tabs =
+        ["allgemein", "hauptfenster", "design", "cpu", "gpu", "ssd", "board", "psu", "ueber"];
+    for (tab, name) in tabs.iter().enumerate() {
         stage.app.open_settings(tab as i32);
         stage.picture(&format!("einstellungen-{name}"));
     }
@@ -538,12 +545,29 @@ fn believable(id: &str) -> Option<Option<f32>> {
     Some(Some(value))
 }
 
-#[test]
-fn picture_of_the_overview_for_the_readme() {
-    let settings = Settings { language: Some(Language::English), ..Settings::default() };
+fn picture_for_the_readme(design: Design, name: &str) -> Stage {
+    let settings = Settings { design, language: Some(Language::English), ..Settings::default() };
     let stage = Stage::new(1000, 728, settings);
     stage.app.sampled(series(&channels(), believable));
-    stage.picture("readme-overview");
+    stage.picture(&format!("readme-{name}"));
+    stage
+}
+
+#[test]
+fn picture_of_the_overview_for_the_readme() {
+    let stage = picture_for_the_readme(Design::Calm, "overview");
+    stage.app.open_settings(2);
+    stage.picture("readme-colours");
+}
+
+#[test]
+fn picture_of_the_bench_design_for_the_readme() {
+    picture_for_the_readme(Design::Bench, "test-bench");
+}
+
+#[test]
+fn picture_of_the_racing_design_for_the_readme() {
+    picture_for_the_readme(Design::Racing, "redline");
 }
 
 #[test]
@@ -602,10 +626,175 @@ fn pictures_of_all_languages() {
         stage.app.open_settings(0);
         stage.picture(&format!("sprache-{name}-allgemein"));
         stage.app.open_settings(2);
+        stage.picture(&format!("sprache-{name}-design"));
+        stage.app.open_settings(3);
         stage.picture(&format!("sprache-{name}-cpu"));
-        stage.app.open_settings(7);
+        stage.app.open_settings(8);
         stage.picture(&format!("sprache-{name}-ueber"));
     }
+}
+
+/// The other designs in every state that they draw in their own way.
+fn pictures_of(design: Design, name: &str) {
+    let settings = Settings { design, ..Settings::default() };
+    let stage = Stage::new(1000, 720, settings);
+    let channels = channels();
+    let warning = |id: &str| match id {
+        "cpu.temp" => Some(Some(88.0)),
+        "gpu.power" => Some(Some(182.0)),
+        "ssd.2.temp" => Some(Some(74.0)),
+        "psu.12v" => Some(Some(11.232)),
+        _ => None,
+    };
+    let show = |settings: Settings, picture: &str| {
+        stage.app.replace_settings(settings);
+        stage.picture(&format!("{name}-{picture}"));
+    };
+    let normal_settings = stage.settings();
+    let light = Settings { appearance: Appearance::Light, ..normal_settings.clone() };
+
+    stage.app.sampled(series(&channels, warning));
+    show(normal_settings.clone(), "warnung");
+    show(light.clone(), "warnung-hell");
+    stage.app.sampled(series(&channels, |id| {
+        ["cpu.temp", "ssd.2.temp", "board.fan.cpu", "gpu.fps"].contains(&id).then_some(None)
+    }));
+    show(normal_settings.clone(), "nicht-verfuegbar");
+
+    stage.app.sampled(series(&channels, normal));
+    show(normal_settings.clone(), "normal");
+    show(light, "hell");
+    let mut coloured = normal_settings.clone();
+    let tint = |hue, saturation| Some(Tint { hue, saturation });
+    coloured
+        .colours
+        .insert(design, Tints { primary: tint(330.0, 0.8), secondary: tint(150.0, 0.7) });
+    show(coloured, "eigene-farben");
+    show(normal_settings.clone(), "normal");
+    stage.app.open_settings(2);
+    stage.picture(&format!("{name}-einstellungen-design"));
+    stage.app.open_settings(3);
+    stage.picture(&format!("{name}-einstellungen-cpu"));
+    stage.app.window.global::<Actions>().invoke_close_settings();
+
+    let mut stress = normal_settings.clone();
+    stress.panel_mut(Area::Stress).open = true;
+    for area in [Area::Cpu, Area::Gpu, Area::Ssd] {
+        stress.panel_mut(area).open = false;
+    }
+    stage.app.show_run(Run::finished(report(None, false)));
+    show(stress, "stress-und-eingeklappt");
+
+    stage.window.set_size(PhysicalSize::new(420, 1400));
+    stage.settle();
+    let mut narrow = normal_settings;
+    narrow.panel_mut(Area::Board).expanded = true;
+    show(narrow, "saeule");
+    stage.app.set_language(Some(Language::Japanese));
+    stage.picture(&format!("{name}-saeule-japanisch"));
+}
+
+#[test]
+fn pictures_of_the_bench_design() {
+    pictures_of(Design::Bench, "pruefstand");
+}
+
+#[test]
+fn pictures_of_the_racing_design() {
+    pictures_of(Design::Racing, "grenzbereich");
+}
+
+/// The narrowest window with three columns, and the longest numbers. Nothing may overlap.
+fn pictures_of_narrow_columns(design: Design, name: &str) {
+    let settings = Settings { design, ..Settings::default() };
+    let stage = Stage::new(920, 720, settings.clone());
+    stage.app.sampled(series(&channels(), |id| {
+        Some(match id {
+            "cpu.temp" => Some(100.3),
+            "cpu.load" | "gpu.temp" | "gpu.load" => Some(100.0),
+            "cpu.ppt" => Some(142.7),
+            "gpu.fps" => Some(1420.0),
+            "gpu.power" => Some(182.0),
+            "ssd.1.temp" => Some(101.0),
+            "ssd.1.read" => Some(6412.0),
+            "ssd.1.write" => Some(5210.0),
+            "ssd.2.temp" => None,
+            "psu.load" => Some(1050.0),
+            _ => return None,
+        })
+    }));
+    stage.picture(&format!("{name}-enge-spalten"));
+    let mut closed = settings;
+    for area in [Area::Cpu, Area::Gpu, Area::Ssd, Area::Board, Area::Psu] {
+        closed.panel_mut(area).open = false;
+    }
+    stage.app.replace_settings(closed);
+    stage.app.set_language(Some(Language::Spanish));
+    stage.picture(&format!("{name}-enge-spalten-eingeklappt"));
+}
+
+#[test]
+fn pictures_of_narrow_columns_in_the_calm_design() {
+    pictures_of_narrow_columns(Design::Calm, "ruhig");
+}
+
+#[test]
+fn pictures_of_narrow_columns_in_the_bench_design() {
+    pictures_of_narrow_columns(Design::Bench, "pruefstand");
+}
+
+#[test]
+fn pictures_of_narrow_columns_in_the_racing_design() {
+    pictures_of_narrow_columns(Design::Racing, "grenzbereich");
+}
+
+#[test]
+fn colour_wheels_follow_mouse_and_keyboard() {
+    let stage = Stage::new(1000, 720, Settings::default());
+    stage.app.sampled(series(&channels(), normal));
+    stage.app.open_settings(2);
+    let tints = || stage.settings().tints();
+    let theme = || stage.app.window.global::<Theme>();
+    let accent = theme().get_accent();
+    let window = theme().get_window();
+    // Both wheels have a radius of 78.
+    let (left, right, y) = (719.0, 901.0, 486.0);
+
+    // Red is at the top, a third of the circle further is green.
+    stage.click(left, y - 70.0);
+    let red = tints().primary.unwrap();
+    assert!(!(3.0..357.0).contains(&red.hue), "{red:?}");
+    assert!((0.85..0.95).contains(&red.saturation), "{red:?}");
+    assert!(theme().get_accent() != accent && theme().get_window() == window);
+
+    // The colour follows the mouse, also to a place outside of the wheel.
+    stage.press(right, y);
+    assert!(tints().secondary.unwrap().saturation < 0.02);
+    stage.move_to(right + 95.0, y + 55.0);
+    let green = tints().secondary.unwrap();
+    assert!((115.0..125.0).contains(&green.hue) && green.saturation == 1.0, "{green:?}");
+    stage.release(right + 95.0, y + 55.0);
+    assert!(theme().get_window() != window);
+    assert_eq!(tints().primary, Some(red));
+    stage.picture("ruhig-eigene-farben");
+
+    // The wheel used last has the keyboard.
+    stage.key(Key::RightArrow);
+    stage.key(Key::DownArrow);
+    let turned = tints().secondary.unwrap();
+    assert!((turned.hue - green.hue - 5.0).abs() < 0.01, "{turned:?}");
+    assert!((turned.saturation - 0.95).abs() < 0.01, "{turned:?}");
+
+    // Every design keeps its own colours.
+    let actions = stage.app.window.global::<Actions>();
+    actions.invoke_set_choice("design".into(), 2);
+    assert_eq!(tints(), Tints::default());
+    actions.invoke_set_choice("design".into(), 0);
+    assert_eq!(tints().secondary, Some(turned));
+    actions.invoke_press("original-colours".into());
+    assert_eq!(tints(), Tints::default());
+    stage.settle();
+    assert_eq!((theme().get_accent(), theme().get_window()), (accent, window));
 }
 
 #[test]
@@ -651,7 +840,7 @@ fn buttons_in_the_head_of_a_panel_work() {
     assert!(stage.settings().panel(Area::Cpu).open);
     stage.click(edge - 41.0, 54.0);
     assert!(stage.app.window.get_settings_open());
-    assert_eq!(stage.app.window.get_tab(), 2);
+    assert_eq!(stage.app.window.get_tab(), 3);
     stage.app.window.global::<Actions>().invoke_close_settings();
     stage.click(edge - 13.0, 54.0);
     assert!(!stage.settings().panel(Area::Cpu).shown);

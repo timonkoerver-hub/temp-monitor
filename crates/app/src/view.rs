@@ -3,7 +3,8 @@
 use slint::{ModelRc, SharedString, VecModel};
 
 use crate::catalog::{Area, Block, Catalog, CurveSpec, Kind, PanelSpec, Scale};
-use crate::settings::{Appearance, Settings};
+use crate::colours;
+use crate::settings::{Appearance, Design, Settings};
 use crate::texts::{Language, Texts, fill};
 use crate::{Column, Curve, Drive, Panel, Row, RowKind, Setting, SettingKind, Side};
 
@@ -207,6 +208,7 @@ fn row(kind: RowKind, label: &str) -> Row {
 pub enum Tab {
     General,
     Window,
+    Design,
     Area(Area),
     About,
 }
@@ -214,13 +216,14 @@ pub enum Tab {
 pub fn tabs(catalog: &Catalog) -> Vec<Tab> {
     // The stress test has nothing to set apart from what its panel offers.
     let areas = catalog.areas().filter(|area| *area != Area::Stress).map(Tab::Area);
-    [Tab::General, Tab::Window].into_iter().chain(areas).chain([Tab::About]).collect()
+    [Tab::General, Tab::Window, Tab::Design].into_iter().chain(areas).chain([Tab::About]).collect()
 }
 
 pub fn tab_names(catalog: &Catalog) -> Vec<SharedString> {
     let name = |tab: &Tab| match tab {
         Tab::General => catalog.texts.general,
         Tab::Window => catalog.texts.main_window,
+        Tab::Design => catalog.texts.design,
         Tab::Area(area) => catalog.name(*area),
         Tab::About => catalog.texts.about,
     };
@@ -248,6 +251,7 @@ pub fn settings_rows(
     match tab {
         Tab::General => general_settings(catalog.texts, settings, status),
         Tab::Window => window_settings(catalog, settings),
+        Tab::Design => design_settings(catalog.texts, settings),
         Tab::Area(area) => {
             catalog.panel(area).map_or(Vec::new(), |spec| area_settings(catalog, settings, spec))
         }
@@ -264,11 +268,6 @@ fn general_settings(t: &Texts, settings: &Settings, status: &Status) -> Vec<Sett
     };
     let languages = Language::ALL.map(|language| language.texts().language);
     let language = Language::ALL.iter().position(|other| Some(*other) == settings.language);
-    let appearance = match settings.appearance {
-        Appearance::Dark => 0,
-        Appearance::Light => 1,
-        Appearance::System => 2,
-    };
     vec![
         heading(t.language_title),
         choice(
@@ -276,8 +275,6 @@ fn general_settings(t: &Texts, settings: &Settings, status: &Status) -> Vec<Sett
             [&[t.like_windows], languages.as_slice()].concat(),
             language.map_or(0, |index| index + 1),
         ),
-        heading(t.appearance),
-        choice("appearance", vec![t.dark, t.light, t.like_windows], appearance),
         heading(t.start),
         Setting {
             on: status.autostart,
@@ -290,6 +287,45 @@ fn general_settings(t: &Texts, settings: &Settings, status: &Status) -> Vec<Sett
         switch("overlay", t.overlay, t.overlay_hint, settings.overlay),
         heading(t.min_and_max),
         button("reset-min-max", t.since_start, t.since_start_hint, t.reset),
+    ]
+}
+
+fn design_settings(t: &Texts, settings: &Settings) -> Vec<Setting> {
+    let appearance = match settings.appearance {
+        Appearance::Dark => 0,
+        Appearance::Light => 1,
+        Appearance::System => 2,
+    };
+    let names = Design::ALL.map(|design| match design {
+        Design::Calm => t.calm,
+        Design::Bench => t.bench,
+        Design::Racing => t.racing,
+    });
+    let design = Design::ALL.iter().position(|design| *design == settings.design);
+    let tints = settings.tints();
+    let original = colours::original_tints(settings.design);
+    let (primary, secondary) =
+        (tints.primary.unwrap_or(original.0), tints.secondary.unwrap_or(original.1));
+    vec![
+        heading(t.design),
+        choice("design", names.to_vec(), design.unwrap_or_default()),
+        heading(t.appearance),
+        choice("appearance", vec![t.dark, t.light, t.like_windows], appearance),
+        heading(t.colours),
+        text(t.colours_hint),
+        Setting {
+            hue: primary.hue,
+            saturation: primary.saturation,
+            second_key: "secondary".into(),
+            second_label: t.secondary.into(),
+            second_hue: secondary.hue,
+            second_saturation: secondary.saturation,
+            ..setting(SettingKind::Wheels, "primary", t.primary, "")
+        },
+        Setting {
+            enabled: tints != Default::default(),
+            ..button("original-colours", t.original_colours, "", t.reset)
+        },
     ]
 }
 
@@ -478,9 +514,13 @@ fn setting(kind: SettingKind, key: &str, label: &str, hint: &str) -> Setting {
         enabled: true,
         value: SharedString::default(),
         unit: SharedString::default(),
+        hue: 0.0,
+        saturation: 0.0,
         second_key: SharedString::default(),
         second_label: SharedString::default(),
         second_on: false,
+        second_hue: 0.0,
+        second_saturation: 0.0,
         options: ModelRc::default(),
         selected: 0,
     }
